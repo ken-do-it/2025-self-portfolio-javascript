@@ -1,4 +1,5 @@
 export type Category = 'all' | 'exhibition' | 'performance' | 'festival';
+import { districts } from './districts.ts';
 export interface CultureEvent {
   id: string; title: string; category: Exclude<Category, 'all'>; district: string;
   place: string; start: string; end: string; free: boolean; fee: string;
@@ -22,8 +23,9 @@ export function dateKey(value: unknown): string {
   const date = new Date(`${key}T00:00:00Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === key ? key : '';
 }
+const seoulDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' });
 export function seoulToday(now = new Date()): string {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(now);
+  return seoulDay.format(now);
 }
 function string(value: unknown, limit = 500): string {
   return typeof value === 'string' ? value.replace(/<br\s*\/?\s*>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim().slice(0, limit) : '';
@@ -65,14 +67,21 @@ export function isCultureEvent(value: unknown): value is CultureEvent {
     && (e.time === undefined || typeof e.time === 'string')
     && (e.latitude === undefined && e.longitude === undefined || Object.keys(coordinates(e.latitude, e.longitude)).length === 2);
 }
-export interface Filters { query: string; category: Category; district: string; date: string; ongoing: boolean; free: boolean; saved: boolean; }
-export function filterEvents(events: CultureEvent[], filters: Filters, saved: ReadonlySet<string>, today = seoulToday(), translated: ReadonlyMap<string, Partial<CultureEvent>> = new Map()): CultureEvent[] {
+export interface Filters { query: string; category: Category; district: string; date: string; until?: string; ongoing: boolean; free: boolean; saved: boolean; }
   const normalize = (value: string) => value.normalize('NFKC').toLocaleLowerCase().normalize('NFD').replace(/([a-z])\p{M}+/gu, '$1').normalize('NFC');
+const index = new WeakMap<CultureEvent, { fields?: Partial<CultureEvent>; text: string }>();
+function searchText(e: CultureEvent, fields?: Partial<CultureEvent>) {
+  const hit = index.get(e);
+  if (hit && hit.fields === fields) return hit.text;
+  const text = normalize([e.title,e.place,districts.get(e.district)?.aliases || e.district,e.description,fields?.title,fields?.place,fields?.description].join(' '));
+  index.set(e,{ fields, text }); return text;
+}
+export function filterEvents(events: CultureEvent[], filters: Filters, saved: ReadonlySet<string>, today = seoulToday(), translated: ReadonlyMap<string, Partial<CultureEvent>> = new Map()): CultureEvent[] {
   const q = normalize(filters.query.trim());
-  return events.filter(e => (!filters.date ? e.end >= today : e.start <= filters.date && e.end >= filters.date)
+  return events.filter(e => (!filters.date ? filters.saved || e.end >= today : e.start <= (filters.until || filters.date) && e.end >= filters.date)
     && (!filters.ongoing || e.start <= today && e.end >= today)
     && (filters.category === 'all' || e.category === filters.category)
     && (!filters.district || e.district === filters.district)
     && (!filters.free || e.free) && (!filters.saved || saved.has(e.id))
-    && (!q || normalize(`${e.title} ${e.place} ${e.district} ${e.description || ''} ${translated.get(e.id)?.title || ''} ${translated.get(e.id)?.place || ''} ${translated.get(e.id)?.description || ''}`).includes(q)));
+    && (!q || searchText(e, translated.get(e.id)).includes(q)));
 }

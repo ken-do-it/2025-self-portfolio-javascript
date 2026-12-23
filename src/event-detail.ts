@@ -1,5 +1,6 @@
 import type { CultureEvent } from './events.ts';
 import { safeUrl } from './events.ts';
+import { calendarLinks,pathFor } from './share.ts';
 import { mapLinks } from './maps.ts';
 import { messages } from './i18n.ts';
 import type { Locale } from './i18n.ts';
@@ -9,7 +10,7 @@ import { formatEventDate } from './format.ts';
 import { displayEvent, translationComplete, translationCopy, validFields } from './translations.ts';
 import type { Translation } from './translations.ts';
 
-export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: Translation = {}) {
+export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: Translation = {}, nearby: {title:string; open:()=>void}[] = []) {
   const t = () => messages[locale];
   const x = () => extra[locale];
   const formatted = (key: string) => formatEventDate(key, locale);
@@ -21,7 +22,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   dialog.append(el('span', 'badge', t()[e.category]), heading);
   const dl = el('dl');
   const values = { place: el('dd', '', e.place), fee: el('dd', '', e.free ? t().free : e.fee || t().unknown), audience: el('dd', '', e.audience || t().unknown), time: el('dd', '', e.time || t().unknown) };
-  dl.append(el('dt', '', t().period), el('dd', '', `${formatted(e.start)} — ${formatted(e.end)}`));
+  dl.append(el('dt', '', t().period), el('dd', '', e.start === e.end ? formatted(e.start) : `${formatted(e.start)} — ${formatted(e.end)}`));
   for (const key of ['place', 'fee', 'audience', 'time'] as const) { dl.append(el('dt', '', key === 'time' ? x().time : t()[key]), values[key]); }
   const description = el('p', 'program', e.description || t().unknown); description.lang = 'ko';
   dialog.append(dl, el('h3', '', x().description), description);
@@ -43,7 +44,8 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
     };
     const translate = button(x().original, () => { showingTranslation = !showingTranslation; update(); }, 'translate-button');
     update();
-    dialog.append(el('p', 'muted', translationCopy[locale].notice), translate, translateStatus);
+    heading.after(translate,translateStatus);
+    dialog.append(el('p','muted',translationCopy[locale].notice));
     // Reading a stored translation never consumes the provider's translation quota.
     void (async () => {
       try {
@@ -54,13 +56,42 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
       } catch { if (!controller.signal.aborted && !Object.keys(translated).length) translateStatus.textContent = x().translationError; }
     })();
   }
+  const [copy,copied,share,calendar,directions,related] = ({
+    ko:['링크 복사','복사 완료','공유','종일 일정으로 저장','길찾기','같은 지역 행사'],
+    en:['Copy link','Copied','Share','Save as an all-day event','Directions','In this district'],
+    ja:['リンクをコピー','コピーしました','共有','終日予定として保存','経路','同じ区のイベント'],
+    es:['Copiar enlace','Copiado','Compartir','Guardar como evento de día completo','Cómo llegar','En el mismo distrito']
+  } as const)[locale];
+  const tools=el('div','detail-tools');
+  const link=new URL(pathFor(e,locale),location.origin).href;
+  const copyButton=button(copy,async()=>{
+    try { await navigator.clipboard.writeText(link); copyButton.textContent=copied; }
+    catch { const input=el('input'); input.readOnly=true; input.value=link; tools.replaceChildren(input); input.select(); }
+  });
+  tools.append(copyButton);
+  if(typeof navigator.share==='function') tools.append(button(share,()=>void navigator.share({url:link,title:heading.textContent||e.title}).catch(()=>{})));
+  const dates=el('details','calendar-export');
+  const google=el('a','map-link','Google Calendar ↗'),file=el('a','map-link','Apple / ICS ↓');
+  const links=calendarLinks(displayEvent(e,initialFields),link);
+  google.href=links.google;google.target='_blank';google.rel='noopener noreferrer';
+  file.href=URL.createObjectURL(new Blob([links.ics],{type:'text/calendar;charset=utf-8'}));file.download='hiken.ics';
+  dialog.addEventListener('close',()=>URL.revokeObjectURL(file.href),{once:true});
+  dates.append(el('summary','',calendar),google,file);dialog.append(tools,dates);
   const map = el('section', 'map-panel'); map.append(el('h3', '', x().map), el('p', 'muted', x().mapHint));
   const mapActions = el('div', 'map-actions');
   for (const [key, url] of Object.entries(mapLinks(e))) { const a = el('a', 'map-link', `${x()[key as 'naver' | 'kakao' | 'google']} ↗`); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; mapActions.append(a); }
   map.append(mapActions); dialog.append(map, el('p', 'muted', translationCopy[locale].note));
+  if(nearby.length){
+    const more=el('section','related'); more.append(el('h3','',related));
+    for(const other of nearby) more.append(button(other.title,()=>{dialog.close();other.open();}));
+    dialog.append(more);
+  }
+  const actions=el('div','detail-actions');
+  actions.append(button(directions,()=>{map.scrollIntoView({block:'center'});mapActions.querySelector('a')?.focus({preventScroll:true});}));
   const url = safeUrl(e.url);
-  if (url) { const a = el('a', 'primary', `${t().official} ↗`); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; dialog.append(a); }
+  if (url) { const a = el('a', 'primary', `${t().official} ↗`); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; actions.append(a); }
+  dialog.append(actions);
   dialog.addEventListener('close', () => { controller.abort(); dialog.remove(); });
   dialog.addEventListener('click', ev => { if (ev.target === dialog) { const r = dialog.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) dialog.close(); } });
-  document.body.append(dialog); dialog.showModal();
+  document.body.append(dialog); dialog.showModal(); return dialog;
 }

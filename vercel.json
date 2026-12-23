@@ -1,7 +1,13 @@
 {
+  "regions": ["icn1"],
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/events/:id", "destination": "/api/eventPage?id=:id" },
+    { "source": "/sitemap.xml", "destination": "/api/eventPage?feed=sitemap" }
+  ],
   "functions": {
+    "api/eventPage.ts": { "maxDuration": 60, "includeFiles": "{dist/index.html,data/events.snapshot.json}" },
     "api/translationStatus.ts": {
       "maxDuration": 60,
       "includeFiles": "data/events.snapshot.json"

@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
+import eventPage from '../api/eventPage.ts';
 import handler from '../api/getEvents.ts';
 import translateHandler from '../api/translate.ts';
 import syncHandler from '../api/syncTranslations.ts';
@@ -16,6 +17,7 @@ const server = createServer(async (req, res) => {
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   const path = new URL(req.url || '/', 'http://localhost').pathname;
   if (path === '/' || path === '/index.html') res.setHeader('Cache-Control', 'public, no-cache, max-age=0, must-revalidate, no-transform');
+  if (path.startsWith('/events/') || path === '/sitemap.xml') { await eventPage(req,res); return; }
   if (path === '/api/getEvents') { await handler(req, res); return; }
   if (path === '/api/translate') { await translateHandler(req, res); return; }
   if (path === '/api/syncTranslations') { await syncHandler(req, res); return; }

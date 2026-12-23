@@ -36,7 +36,8 @@ export function createEventService(deps: {
       if (normalized.length < raw.DATA.length * 0.8) throw new ApiError(502, 'INVALID_DATA');
       const cutoff = seoulToday(new Date(deps.now() - 30 * 86400000));
       const events = normalized.filter(e => e.end >= cutoff);
-      if (!events.length) throw new ApiError(502, 'INVALID_DATA');
+      const previous = cache?.events.filter(e => e.end >= cutoff).length || 0;
+      if (!events.length || events.length < previous * 0.7) throw new ApiError(502, 'INVALID_DATA');
       cache = { events, updatedAt: new Date(deps.now()).toISOString(), partial: normalized.length !== raw.DATA.length, stale: false, source: SOURCE };
       try { await deps.write(cache); } catch { /* A cache write failure must not discard fresh public data. */ }
       retryAfter = 0; return cache;
@@ -54,11 +55,16 @@ export function createEventService(deps: {
 export const getEvents = createEventService({
   fetch: (...args) => fetch(...args), now: Date.now,
   read: async () => {
+    const candidates: Payload[] = [];
     if (databaseConfigured()) {
-      try { const stored = await databaseRpc('hiken_snapshot'); if (validPayload(stored)) return stored; } catch { /* Original Seoul data remains available during DB outages. */ }
+      try { const stored = await databaseRpc('hiken_snapshot'); if (validPayload(stored)) candidates.push(stored); } catch { /* Local fallback */ }
     }
-    const disk = await readCache('events'); if (validPayload(disk)) return disk;
-    try { return JSON.parse(await readFile(new URL('../data/events.snapshot.json', import.meta.url), 'utf8')); } catch { return undefined; }
+    const disk = await readCache('events'); if (validPayload(disk)) candidates.push(disk);
+    try {
+      const bundled = JSON.parse(await readFile(new URL('../data/events.snapshot.json', import.meta.url), 'utf8'));
+      if (validPayload(bundled)) candidates.push(bundled);
+    } catch { /* The live feed remains usable without a bundle. */ }
+    return candidates.filter(p => Date.parse(p.updatedAt) <= Date.now()).sort((a,b) => Date.parse(b.updatedAt)-Date.parse(a.updatedAt))[0];
   },
   write: p => writeCache('events', p)
 });

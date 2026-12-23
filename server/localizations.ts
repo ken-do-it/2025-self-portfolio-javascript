@@ -36,6 +36,6 @@ export function matchTranslations(events: CultureEvent[], locale: TargetLanguage
 export async function getLocalizations(events: CultureEvent[], locale: TargetLanguage) {
   if (!databaseConfigured()) return { translations: [], translationStatus: 'unavailable' as const };
   try {
-    return { translations: matchTranslations(events, locale, await databaseRpc('hiken_read', { p_locale: locale })), translationStatus: 'ready' as const };
+    return { translations: matchTranslations(events, locale, events.length === 1 ? await databaseRpc('hiken_detail', { p_locale: locale, p_key: eventKey(events[0]!.id) }) : await databaseRpc('hiken_read', { p_locale: locale })), translationStatus: 'ready' as const };
   } catch { return { translations: [], translationStatus: 'unavailable' as const }; }
 }

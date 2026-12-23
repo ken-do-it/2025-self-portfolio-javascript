@@ -89,6 +89,8 @@ test('PostgreSQL migration enforces permissions, title priority, leases, content
     await db.exec('create role anon; create role authenticated; create role service_role bypassrls;');
     await db.exec(await readFile(new URL('../supabase/migrations/20261109124414_event_translations.sql', import.meta.url), 'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261109130641_parallel_translation_reuse.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261223053948_protect_event_sync.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261223054123_scoped_translation_reads.sql', import.meta.url), 'utf8'));
     await db.exec('set role anon');
     await assert.rejects(db.query('select public.hiken_claim()'), /permission denied/);
     await assert.rejects(db.query('select * from hiken_private.events'), /permission denied/);
@@ -103,11 +105,18 @@ test('PostgreSQL migration enforces permissions, title priority, leases, content
     const finish = async (job: Record<string, string>, text: string, lease = job.lease) => (await db.query<{ ok: boolean }>(
       'select public.hiken_finish($1,$2,$3,$4,$5::uuid,$6::date,$7,false) as ok', [job.event_key,job.locale,job.field,job.source_hash,lease,job.day,text])).rows[0]!.ok;
     await sync();
+    await db.exec("insert into hiken_private.events select repeat('a',64), payload, ends_on, synced_at,null from hiken_private.events limit 1");
+    await assert.rejects(sync({ ...payload, updatedAt: new Date(Date.now()+1000).toISOString() }), /count drop/);
+    await db.exec("delete from hiken_private.events where event_key=repeat('a',64)");
     const job = (await claim())!; assert.equal(job.field, 'title'); assert.equal(job.locale, 'en');
     await db.query("update hiken_private.event_translations t set source_hash=s.source_hash,source_text=s.source_text,priority=s.priority,translated_text=null from hiken_private.event_translations s where t.event_key=s.event_key and t.locale=s.locale and t.locale='en' and t.field='time' and s.field='title'");
     const next = (await claim())!; assert.equal(next.field, 'title'); assert.notEqual(next.lease, job.lease); assert.notEqual(next.locale, job.locale);
     assert.equal(await finish(job, 'Craft exhibition', '00000000-0000-4000-8000-000000000000'), false);
     assert.equal(await finish(job, 'Craft exhibition'), true);
+    const detail = await db.query<{n:number}>("select jsonb_array_length(public.hiken_detail('en',$1)) n", [job.event_key]);
+    assert.ok(detail.rows[0]!.n > 0);
+    const stats = await db.query<{done:number}>("select (public.hiken_coverage()#>>'{languages,0,title,done}')::int done");
+    assert.equal(stats.rows[0]!.done,1);
     const changed = { ...payload, updatedAt: new Date(Date.parse(payload.updatedAt) + 1000).toISOString(), events: [{ ...event, description: '변경된 설명' }] };
     await sync(changed);
     const ready = (await db.query<{ data: unknown }>("select public.hiken_read('en') as data")).rows[0]!.data;

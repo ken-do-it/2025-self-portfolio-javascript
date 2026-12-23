@@ -27,9 +27,18 @@ export function nextSchedule(now = new Date()) {
   if (next.getTime() <= now.getTime()) next.setUTCDate(next.getUTCDate() + 1);
   return next.toISOString();
 }
+import { databaseRpc } from './database.ts';
+import type { TargetLanguage } from '../src/translations.ts';
+type Counts = ReturnType<typeof coverage> & { locale: TargetLanguage };
 export async function translationStatus() {
   const payload = await getEvents();
-  const languages = await Promise.all((['en', 'ja', 'es'] as const).map(async locale => {
+  const summary = await databaseRpc('hiken_coverage').catch(() => null) as {updatedAt:string; languages:Counts[]} | null;
+  const current = payload.events.filter(e => e.end >= seoulToday()).length;
+  const order = ['en','ja','es'];
+  const languages = summary && Date.parse(summary.updatedAt) === Date.parse(payload.updatedAt)
+    && summary.languages?.length === 3 && summary.languages.every(row => row.events === current)
+    ? summary.languages.sort((a,b) => order.indexOf(a.locale)-order.indexOf(b.locale))
+    : await Promise.all((['en', 'ja', 'es'] as const).map(async locale => {
     const localized = await getLocalizations(payload.events, locale);
     if (localized.translationStatus !== 'ready') throw new Error('STATUS_UNAVAILABLE');
     return { locale, ...coverage(payload.events, readTranslations(localized.translations)) };
