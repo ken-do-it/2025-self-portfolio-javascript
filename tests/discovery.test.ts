@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { recentKeys,recommend,discovery } from '../src/discovery.ts';
+import { boundaries } from '../src/boundaries.ts';
+import { districts } from '../src/districts.ts';
+import { point, cluster } from '../src/event-map.ts';
+import { normalizeRows } from '../src/events.ts';
+const events=normalizeRows(['마포구','종로구','서초구','마포구','강남구','강동구'].map((district,i)=>({
+  TITLE:'행사'+i,GUNAME:district,STRTDATE:'2026-11-01',END_DATE:i===5?'2026-11-02':'2026-11-30',
+  CODENAME:i===1?'전시':i===2?'축제':'공연'
+})));
+test('recommendations favor local interests, span categories and omit expired and seen events when possible',()=>{
+  const picks=recommend(events,new Set([events[0]!.id]),[],'2026-11-10');
+  assert.equal(picks[0]?.district,'마포구');
+  assert.equal(new Set(picks.map(e=>e.category)).size,3);
+  assert.equal(picks.length,4);
+  assert.ok(!picks.includes(events[0]!)&&!picks.includes(events[5]!));
+  assert.equal(recommend(events,new Set(),[events[0]!],'2026-11-10')[0],picks[0]);
+});
+test('history ignores invalid entries, moves re-opened items first and limits to twelve',()=>{
+  const keys=Array.from({length:15},(_,i)=>String(i).padStart(16,'0'));
+  const list=recentKeys([{},'bad',...keys],keys[4]);
+  assert.equal(list[0],keys[4]);assert.equal(new Set(list).size,12);assert.equal(list.length,12);
+  assert.deepEqual(recentKeys(null),[]);
+});
+test('all districts are mapped and invalid locations are not projected',()=>{
+  assert.deepEqual(Object.keys(boundaries).sort(),[...districts.keys()].sort());
+  assert.ok(point({...events[0]!,latitude:37.55,longitude:126.98}));
+  assert.equal(point(events[0]!),undefined);
+  assert.equal(point({...events[0]!,latitude:35,longitude:128}),undefined);
+  for(const labels of Object.values(discovery)) assert.deepEqual(Object.keys(labels),Object.keys(discovery.ko));
+});
+
+test('dense venue markers group without dropping events or hiding distant venues',()=>{
+  const items=[126.98,126.9801,127.03].map((longitude,i)=>({...events[i]!,latitude:37.56,longitude}));
+  const groups=cluster(items,185);
+  assert.deepEqual(groups.map(g=>g.events.length),[2,1]);
+  assert.equal(new Set(groups.flatMap(g=>g.events)).size,3);
+});
