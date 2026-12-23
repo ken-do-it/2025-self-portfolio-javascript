@@ -1,3 +1,5 @@
+import {nearbyQuery,relevance} from './query.ts';
+import {filterPanel} from './filter-panel.ts';
 import {buildHero} from './hero.ts';
 import { itinerary } from './itinerary.ts';
 import { modeButton,icon } from './appearance.ts';
@@ -6,11 +8,11 @@ import { discovery, recentKeys, shelf } from './discovery.ts';
 import { eventMap } from './event-map.ts';
 import { parseState,searchPath } from './navigation.ts';
 import { slug, pathFor } from './share.ts';
-import { read, write, storageFailed } from './preferences.ts';
+import { read, write, storageFailed, clearPersonalData } from './preferences.ts';
 import { eventCard } from './event-card.ts';
 import { renderCalendar } from './calendar.ts';
-import { conflictingDate,filterEvents, seoulToday, dateKey, isCultureEvent } from './events.ts';
-import { el, button, label } from './dom.ts';
+import { conflictingDate,filterEvents, seoulToday, isCultureEvent } from './events.ts';
+import { el, button } from './dom.ts';
 import { showEventDetail } from './event-detail.ts';
 import { formatEventDate } from './format.ts';
 import { extra } from './enhancements-i18n.ts';
@@ -44,7 +46,7 @@ let showEnded=false;
 let homeMode=!hasSearch();
 function hasSearch(){
   const params=new URLSearchParams(location.search);
-  return ['view','q','free','category','date','district','translated','saved','sort','page','month'].some(k=>params.has(k));
+  return ['areas','paid','open','walk','view','q','free','category','date','district','translated','saved','sort','page','month'].some(k=>params.has(k));
 }
 function exploreMode(){
   homeMode=false;
@@ -153,10 +155,14 @@ function renderResults() {
   if(homeMode)return;
   if(conflictingDate(filters,seoulToday()))host.append(button({ko:'검색어와 날짜가 달라요 · 날짜 필터 해제',en:'Dates conflict · Clear date filter',ja:'日付が一致しません。日付を解除',es:'Las fechas no coinciden · Quitar fecha'}[locale],()=>chooseDate(''),'date-chip'));
   if (stale || offline) { const notice = el('div', 'notice', offline ? x().offline : x().stale); notice.append(button(x().refresh, () => void load())); host.append(notice); }
-  if (locale !== 'ko') host.append(el('p', 'notice', translationUnavailable ? x().translationError : translationCopy[locale].coverage));
+  if (locale !== 'ko'){
+    const info=el('details','coverage');
+    info.append(el('summary','',translationUnavailable?x().translationError:'ⓘ '+{en:'Translation',ja:'翻訳について',es:'Traducción'}[locale]),el('p','',translationCopy[locale].coverage));host.append(info);
+  }
   const available=filters.translated && locale!=='ko'?events.filter(e=>translationComplete(e,translations.get(e.id))):events;
   const now=seoulToday();
-  const order = (a:CultureEvent, b:CultureEvent) => sort === 'ending' ? a.end.localeCompare(b.end) : sort === 'newest' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start);
+  const rank=filters.query?relevance(filters.query,translations):()=>0;
+  const order = (a:CultureEvent, b:CultureEvent) => rank(a,b) || (sort === 'ending' ? a.end.localeCompare(b.end) : sort === 'newest' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start));
   let result = filterEvents(available, filters, saved, now, translations).sort(order);
   if(filters.saved){
     host.append(itinerary(events,saved,locale,translations));
@@ -177,15 +183,36 @@ function renderResults() {
   }
   const count = el('p', 'result-count', `${result.length.toLocaleString(locale)} ${t().count}`); count.setAttribute('role', 'status'); host.append(count);
   if (view === 'calendar') renderCalendar(host, locale, filters.saved?available.filter(e=>(e.end<now)===showEnded):available, filters, saved, translations, month, renderResults, chooseDate);
-  if(!result.length && filters.saved && !saved.size){
+  if(view==='map'){
+    const modes=el('div','choices map-modes');
+    const [all,plan]={ko:['전체','일정 지도'],en:['All','Itinerary'],ja:['全体','旅程'],es:['Todos','Itinerario']}[locale] as [string,string];
+    const toggle=(save:boolean)=>{
+      filters={...parseState('').filters,saved:save};showEnded=false;page=1;syncUrl(true);render();
+    };
+    modes.append(button(all,()=>toggle(false)),button(t().saved,()=>toggle(true)),button(plan,()=>{
+      toggle(true);const el=document.querySelector<HTMLDetailsElement>('.route-map');
+      if(el)el.open=true;
+      (el||document.querySelector('.itinerary'))?.scrollIntoView({block:'center'});
+    }));
+    host.prepend(modes);
+  }
+  if(!result.length && filters.saved && !saved.size && !document.querySelector('.visit')){
     const empty=el('div','state');
     empty.append(el('p','',{ko:'아직 저장한 행사가 없어요. 마음에 드는 행사의 ♡를 눌러 보세요.',en:'No saved events yet. Tap ♡ to save an event.',ja:'保存したイベントはありません。♡で保存できます。',es:'Aún no hay eventos guardados. Pulsa ♡ para guardar uno.'}[locale]),
     button(t().explore,reset,'primary'));host.append(empty);return;
   }
+  if (!result.length && filters.saved && !saved.size && document.querySelector('.visit'))return;
   if (!result.length) { const empty = el('div', 'state'); empty.append(el('h3', '', t().empty), el('p', '', t().emptyHint), button(t().reset, reset, 'primary')); if(filters.query && (filters.free || filters.date || filters.district || filters.category!=='all')){
       empty.append(button({ko:'검색어만 유지',en:'Search without filters',ja:'検索語だけで探す',es:'Buscar sin filtros'}[locale],()=>{
         filters={...filters,category:'all',district:'',free:false,date:'',until:''};page=1;render();
       }));
+    }
+    if(filters.query){
+      const options=new Set(filters.query.trim().split(/\s+/));
+      for(const term of [...options].slice(0,4)){
+        if(options.size>1 && filterEvents(available,{...filters,query:term},saved,now,translations).length)
+          empty.append(button(term+' ↗',()=>{filters.query=term;page=1;syncUrl(true);render();}));
+      }
     }
     host.append(empty); return; }
   if (view === 'map') {
@@ -198,15 +225,27 @@ function renderResults() {
       if(!loadingMap.isConnected)return;
       loadingMap.replaceWith(eventMap(boundaries,allAreas,locale,translations,filters.district,showDetail,key=>{
       filters.district=key;
-      const select=document.querySelector<HTMLSelectElement>('.filters select');
-      if(select) select.value=key;
-      apply();
+      page=1;syncUrl(true);render();document.querySelector('#results')?.scrollIntoView();
     },saved,bookmark));
+    if(nearbyQuery(filters.query)){
+      const near=host.querySelector('.locate');
+      near?.classList.add('primary');
+      near?.scrollIntoView({block:'center'});
+    }
     }).catch(()=>loadingMap.replaceWith(button(t().retry,()=>location.reload())));
 
     return;
   }
-  const grid = el('div', 'event-grid'); const pages = Math.ceil(result.length / 12); page = Math.min(page, pages); syncUrl();
+  const grid = el('div', 'event-grid');
+  const modes=el('div','formats');
+  const choices={ko:['포스터','목록형'],en:['Posters','Compact'],ja:['ポスター','リスト'],es:['Carteles','Compacta']}[locale];
+  let compact=read('hiken:compact')??matchMedia('(max-width:700px)').matches;
+  function paint(){
+    grid.classList.toggle('compact',!!compact);
+    Array.from(modes.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===Number(compact))));
+  }
+  choices.forEach((name,i)=>modes.append(button(name,()=>{compact=i===1;write('hiken:compact',compact);paint();})));
+  paint();host.append(modes); const pages = Math.ceil(result.length / 12); page = Math.min(page, pages); syncUrl();
   result.slice((page - 1) * 12, page * 12).forEach(e => grid.append(eventCard(e, locale, translations, saved, bookmark, showDetail))); host.append(grid);
   if (pages > 1) {
     const nav = el('nav', 'pagination'); nav.setAttribute('aria-label', t().page);
@@ -269,6 +308,10 @@ function render() {
     });
     b.append(el('span','',' ↗'));collections.append(b);
   });
+  collections.append(button({ko:'문화 코스 만들기',en:'Plan a route',ja:'コース作成',es:'Crear ruta'}[locale],()=>{
+    savedButton.click();const el=document.querySelector<HTMLDetailsElement>('.course');
+    if(el){el.open=true;el.scrollIntoView({block:'center'});}
+  },'plan-route'));
   main.append(collections);
   const discover = el('section', 'discover'); discover.id = 'discover'; discover.tabIndex = -1;
   const search = el('form', 'search'); search.setAttribute('role', 'search');
@@ -292,6 +335,9 @@ function render() {
     searchFrame=requestAnimationFrame(()=>{if(input.isConnected)apply(false);}); });
   const submit = el('button', 'primary', `${t().searchButton} ↗`); submit.type = 'submit'; search.addEventListener('submit', ev => { ev.preventDefault(); filters.query = input.value.trim();
     if(filters.query){queries=[...new Set([filters.query,...queries])].slice(0,6);write('hiken:queries',queries);suggest();}
+    if(nearbyQuery(filters.query)){
+      view='map';exploreMode();page=1;syncUrl(true);render();document.querySelector('#results')?.scrollIntoView();return;
+    }
     apply(); discover.scrollIntoView(); }); search.append(input, submit);
   const tabs = el('div', 'categories');
 
@@ -306,27 +352,20 @@ function render() {
     const b = button(text, () => { chooseDate(active ? '' : day,active ? '' : end); document.querySelector('#discover')?.scrollIntoView(); },active?'active':'');
     b.setAttribute('aria-pressed',String(active)); quick.append(b);
   }
-  const free = button(t().free, () => { exploreMode();filters.free = !filters.free; page=1; syncUrl(true);render(); document.querySelector('#discover')?.scrollIntoView(); },filters.free?'active':'');
+  const free = button(t().free, () => { exploreMode();filters.free = !filters.free;filters.paid=false; page=1; syncUrl(true);render(); document.querySelector('#discover')?.scrollIntoView(); },filters.free?'active':'');
   free.setAttribute('aria-pressed',String(filters.free)); quick.append(free);
-  const controls = el('div', 'filters');
-  if(locale!=='ko'){
-    const done=button({en:'Fully translated',ja:'翻訳済みのみ',es:'Traducción completa'}[locale],()=>{
-      filters.translated=!filters.translated;done.setAttribute('aria-pressed',String(filters.translated));apply();
-    },'translated');
-    done.setAttribute('aria-pressed',String(!!filters.translated));controls.append(done);
-  }
-  const districts = el('select'); const all = el('option', '', t().district); all.value = ''; districts.append(all);
-  [...new Set(events.map(e => e.district).filter(Boolean))].sort().forEach(district => { const opt = el('option', '', districtName(district,locale)); opt.value = district; opt.selected = district === filters.district; districts.append(opt); });
-  districts.addEventListener('change', () => { filters.district = districts.value; apply(); }); controls.append(label(t().district, districts));
-  const date = el('input'); date.type = 'date'; date.value = filters.date; date.addEventListener('change', () => { chooseDate(dateKey(date.value)); }); controls.append(label(t().date, date), button(t().reset, reset, 'reset'));
   const bar = el('div', 'section-bar'); bar.append(el('h2', '', filters.saved ? t().saved : t().results));
   const sortSelect = el('select'); sortSelect.setAttribute('aria-label', x().sort);
   for (const key of ['ending', 'starting', 'newest'] as const) { const option = el('option', '', x()[key]); option.value = key; option.selected = sort === key; sortSelect.append(option); }
   sortSelect.addEventListener('change', () => { sort = sortSelect.value as typeof sort; apply(); }); bar.append(sortSelect);
   const views = el('div', 'view-toggle'); (['list', 'calendar', 'map'] as const).forEach(v => { const b = button(v === 'map' ? discovery[locale].map : t()[v], () => { view = v; for (const node of views.children) { node.classList.toggle("active",node === b); node.setAttribute("aria-pressed",String(node === b)); } apply(); }, view === v ? 'active' : ''); b.setAttribute('aria-pressed', String(view === v)); views.append(b); }); bar.append(views);
-  discover.append(searchTools(locale,currentPath,path=>{
+  const tools=searchTools(locale,currentPath,path=>{
     ({filters,view,sort,page,month,showEnded}=parseState(path.slice(1)));syncUrl(true);render();
-  }));
+  });
+  const controls=filterPanel(locale,filters,tools,draft=>filterEvents(events,draft,saved,today,translations)
+    .filter(e=>(!draft.translated||translationComplete(e,translations.get(e.id)))&&(!draft.saved||(e.end<today)===showEnded)).length,next=>{
+      filters=next;page=1;if(next.date)month=new Date(next.date.slice(0,7)+'-01T00:00:00Z');syncUrl(true);render();
+    },reset);
   const results = el('div'); results.id = 'results'; copy.append(search,suggestions,clearQueries,quick,browse);
   discover.append(tabs, controls);
   if (filters.date) discover.append(button(formatted(filters.date) + (filters.until && filters.until !== filters.date ? ' – ' + formatted(filters.until) : '') + ' ×', () => chooseDate(''), 'date-chip'));
@@ -349,6 +388,23 @@ function render() {
     button(navLabels[locale][1],()=>{view='list'; if(!filters.saved)savedButton.click();else{render();document.querySelector('#discover')?.scrollIntoView();}}));
 
   (['home','search','map','saved'] as const).forEach((key,i)=>dock.children[i]?.prepend(icon(key)));
+  const help=el('details','install');
+  const [install,instructions]={
+    ko:['홈 화면에 추가','브라우저의 설치 또는 공유 메뉴에서 홈 화면에 추가를 선택하세요. 오프라인에서는 최근 불러온 행사와 이 기기의 일정을 볼 수 있습니다.'],
+    en:['Add to home screen','Use Install or Add to Home Screen in the browser menu or Share sheet. Offline access uses the last loaded events and local itinerary.'],
+    ja:['ホーム画面に追加','ブラウザのインストールまたは共有メニューから追加できます。オフラインでは前回のデータと旅程を表示します。'],
+    es:['Añadir a inicio','Usa Instalar o Añadir a inicio en el menú del navegador o en Compartir. Sin conexión se muestran los últimos eventos y tu itinerario.']
+  }[locale] as [string,string];
+  help.append(el('summary','',install),el('p','',instructions));
+  footer.append(help);
+  if(updated)footer.append(el('small','',t().updated+' · '+new Date(updated).toLocaleString(locale,{timeZone:'Asia/Seoul'})+' KST'));
+  const clearLabel={ko:'이 브라우저의 저장 행사·일정·검색 기록·설정 모두 삭제',en:'Delete saved events, visits, searches and settings on this browser',ja:'このブラウザの保存・旅程・検索履歴・設定を削除',es:'Borrar eventos guardados, itinerario, búsquedas y ajustes del navegador'}[locale];
+  footer.append(button(clearLabel,()=>{
+    if(confirm(clearLabel+'?')){
+      if(clearPersonalData())location.replace('/');
+      else alert(t().storage);
+    }
+  },'clear-data'));
   footer.append(button('↑ '+top,()=>scrollTo(0,0)));
   if(error || loading)app.classList.remove('home-mode');
   app.append(skip, header, main, footer, feedback,dock); updateShelf(); renderResults();
@@ -404,4 +460,11 @@ void load().then(()=>{
   if(!id && (view==='map'||location.hash.startsWith('#plan=')))document.querySelector('#results')?.scrollIntoView();
   if(id){ const event=events.find(e=>slug(e)===id); if(event) showDetail(event); }
 });
-if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/service-worker.js').catch(() => undefined);
+if('serviceWorker' in navigator){
+ const initial=navigator.serviceWorker.controller;
+ if(initial)navigator.serviceWorker.addEventListener('controllerchange',()=>{
+   const refresh=button({ko:'새 버전 사용 · 새로고침',en:'Update available · Reload',ja:'新しいバージョン・再読み込み',es:'Nueva versión · Actualizar'}[locale],()=>location.reload(),'primary update-ready');
+   document.body.append(refresh);
+ },{once:true});
+ void navigator.serviceWorker.register('/service-worker.js').catch(()=>undefined);
+}

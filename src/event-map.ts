@@ -31,6 +31,7 @@ export function cluster(items: CultureEvent[], span:number) {
   return groups;
 }
 
+const zoomMemory=new Map<string,{level:number;x:number;y:number}>();
 export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Locale,translations:TranslationMap,initial:string,open:(e:CultureEvent)=>void,
   select:(key:string)=>void,saved:Set<string>,bookmark:(e:CultureEvent,b:HTMLButtonElement)=>void) {
   const c=discovery[locale], root=el('section','event-map');
@@ -67,8 +68,10 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
     frame.className='map-frame '+sizes[level-1];
     frame.scrollLeft=(frame.scrollWidth-frame.clientWidth)/2;
     frame.scrollTop=(frame.scrollHeight-frame.clientHeight)/2;
-    scale.textContent=level+'×';
+    scale.textContent=level+'×';remember();
   }
+  const remember=()=>zoomMemory.set(initial,{level,x:frame.scrollLeft,y:frame.scrollTop});
+  frame.onscroll=remember;
   const scale=el('span','','1×');
   zoom.append(button('−',()=>resize(-1)),scale,button('+',()=>resize(1)));
   const readout=el('span','area-name');
@@ -172,5 +175,10 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   }
   picker.onchange=()=>select(picker.value);
   draw(initial);
+  const last=zoomMemory.get(initial);
+  if(last)requestAnimationFrame(()=>{
+    if(!root.isConnected)return;
+    resize(last.level-1);frame.scrollLeft=last.x;frame.scrollTop=last.y;
+  });
   return root;
 }

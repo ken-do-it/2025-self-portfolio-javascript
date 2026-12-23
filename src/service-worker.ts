@@ -24,6 +24,10 @@ worker.addEventListener('fetch', event => {
     })());
     return;
   }
+  if(event.request.mode==='navigate' && url.origin===worker.location.origin && /^\/events\/[a-f0-9]{16}$/.test(url.pathname)){
+    event.respondWith(fetch(event.request).catch(async()=>await (await caches.open(CACHE)).match('/')||new Response('Offline',{status:503})));
+    return;
+  }
   if (event.request.method !== 'GET' || url.origin !== worker.location.origin || !assets.includes(url.pathname)) return;
   event.respondWith(fetch(event.request).catch(async () => {
     const cache = await caches.open(CACHE);

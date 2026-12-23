@@ -22,14 +22,14 @@ function fold(line:string) {
   }
   return result;
 }
-export function calendarLinks(e:CultureEvent,url:string,visit?:{date:string;time:string}) {
+export function calendarLinks(e:CultureEvent,url:string,visit?:{date:string;time:string;duration?:number}) {
   const stamp=(ms:number)=>new Date(ms).toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
   const ms=visit?Date.parse(visit.date+'T'+visit.time+':00+09:00'):0;
-  const start=visit?stamp(ms):e.start.replaceAll('-',''),end=visit?stamp(ms+3600000):addDays(e.end,1).replaceAll('-','');
+  const start=visit?stamp(ms):e.start.replaceAll('-',''),end=visit?stamp(ms+(visit.duration??60)*60000):addDays(e.end,1).replaceAll('-','');
   const kind=visit?'':';VALUE=DATE';
   const details=[e.time,url].filter(Boolean).join('\n');
   const params=new URLSearchParams({action:'TEMPLATE',text:e.title,dates:start+'/'+end,location:e.place,details});
-  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Hiken//Seoul//EN','BEGIN:VEVENT','UID:'+slug(e)+'@hiken.org',
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Hiken//Seoul//EN','BEGIN:VEVENT','UID:'+slug(e)+(visit?'-'+start:'')+'@hiken.org',
     'DTSTAMP:'+new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z',
     'DTSTART'+kind+':'+start,'DTEND'+kind+':'+end,'SUMMARY:'+escapeText(e.title),
     'LOCATION:'+escapeText(e.place),'DESCRIPTION:'+escapeText(details),'END:VEVENT','END:VCALENDAR',''].map(fold).join('\r\n');

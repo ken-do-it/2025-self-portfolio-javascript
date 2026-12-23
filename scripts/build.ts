@@ -8,9 +8,10 @@ if (output !== fileURLToPath(new URL('../dist', import.meta.url))) throw new Err
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 await cp('public', 'dist', { recursive: true });
+await import('./icons.ts');
 const bundle = await build({ entryPoints: ['src/main.ts'], outdir: 'dist/assets', entryNames: '[name]-[hash]', splitting:true,chunkNames:'[name]-[hash]', metafile: true, bundle: true, minify: true, target: 'es2022', format: 'esm' });
 const js = '/' + Object.keys(bundle.metafile.outputs).find(file => file.includes('/main-') && file.endsWith('.js'))!.replace(/^dist\//, '');
-const css = await readFile('public/style.css');
+const css = Buffer.concat(await Promise.all(['public/style.css','src/explore.css'].map(file=>readFile(file))));
 const cssUrl = `/assets/style-${createHash('sha256').update(css).digest('hex').slice(0, 12)}.css`;
 await writeFile(`dist${cssUrl}`, css);
 await rm('dist/style.css');
@@ -19,5 +20,5 @@ await writeFile('dist/index.html', html);
 const hash = createHash('sha256');
 hash.update(html);
 const chunks=Object.keys(bundle.metafile.outputs).map(k=>k.replace(/^dist/,'')).filter(k=>k!==js);
-await build({ entryPoints: ['src/service-worker.ts'], outfile: 'dist/service-worker.js', bundle: true, minify: true, target: 'es2022', format: 'iife', define: { BUILD_ID: JSON.stringify(hash.digest('hex').slice(0, 12)), MAP_ASSETS:JSON.stringify(chunks), SHELL_ASSETS: JSON.stringify(['/', js, cssUrl, '/favicon-32x32.png']) } });
+await build({ entryPoints: ['src/service-worker.ts'], outfile: 'dist/service-worker.js', bundle: true, minify: true, target: 'es2022', format: 'iife', define: { BUILD_ID: JSON.stringify(hash.digest('hex').slice(0, 12)), MAP_ASSETS:JSON.stringify(chunks), SHELL_ASSETS: JSON.stringify(['/', js, cssUrl, '/favicon-32x32.png','/icon-192.png','/icon-512.png','/manifest.webmanifest']) } });
 console.log('Built dist/');

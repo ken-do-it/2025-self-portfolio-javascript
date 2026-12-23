@@ -1,3 +1,4 @@
+import {firstDay,status,hours} from './hours.ts';
 import {districts} from './districts.ts';
 import type {Filters,CultureEvent} from './events.ts';
 import { addDays, weekend } from './dates.ts';
@@ -11,8 +12,30 @@ const subtypes=[
 ];
 const topicMatchers=subtypes.map(r=>new RegExp('^(?:'+r.source+')$'));
 const splitArea=new RegExp('^('+[...districts.keys()].flatMap(k=>[k,...(k.length>2?[k.slice(0,-1)]:[])]).join('|')+')(?=무료|유료|전시|공연|축제|콘서트|연극|뮤지컬)');
+export const nearbyQuery=(q:string)=>/near me|내 주변|現在地周辺|cerca de mi/i.test(normalize(q));
+export function relevance(query:string,fields:ReadonlyMap<string,Partial<CultureEvent>>){
+ const terms=words(query),key=normalize(query.trim()),scores=new WeakMap<CultureEvent,number>();
+ function rank(e:CultureEvent){
+  const hit=scores.get(e);if(hit!==undefined)return hit;
+  const title=[e.title,fields.get(e.id)?.title||''].map(normalize);
+  const place=normalize(e.place+' '+(fields.get(e.id)?.place||''));
+  const score=title.includes(key)?1000:terms.reduce((n,w)=>n+(title.some(s=>s.includes(w))?4:place.includes(w)?2:0),0);
+  scores.set(e,score);return score;
+ }
+ return (a:CultureEvent,b:CultureEvent)=>rank(b)-rank(a);
+}
+function initials(s:string){
+ return [...s].map(c=>/[가-힣]/.test(c)?'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[Math.floor((c.charCodeAt(0)-44032)/588)]:c).join('').replace(/\s/g,'');
+}
 function words(input:string){
- return normalize(input.trim()).replace(/서울(?=이번|오늘|내일)/g,'').replace(/아이와\s*갈\s*만한\s*곳/g,'가족')
+ return normalize(input.trim())
+   .replace(/things to do|near me|내 주변|現在地周辺|cerca de mi/g,' ')
+   .replace(/(오늘|내일|今日|明日|今週末|週末|無料|有料)(?:ノ)?(?=\S)/g,'$1 ')
+   .replace(/(今日|明日|今週末|週末|無料|有料) ノ/g,'$1 ')
+   .replace(/(지금 열려 있는|지금 운영 중|open now|営業中|abierto ahora)/g,' opennow ')
+   .replace(/\b(para|del|los|las)\b/g,' ')
+   .replace(/강남역|gangnam station|江南駅/g,'강남구').replace(/홍대입구역|hongik university station/g,'홍대')
+   .replace(/서울(?=이번|오늘|내일)/g,'').replace(/아이와\s*갈\s*만한\s*곳/g,'가족')
    .replace(/(내일|오늘)\s*갈\s*만한\s*곳/g,'$1').replace(/이번\s*주말|this weekend|(?:este )?fin de semana|今週末/g,' weekend ')
    .replace(/entrada(s)? gratis|entradas? gratuitas?/g,'gratis')
    .replace(/(무료|유료|無料|有料)(公演|전시|공연|축제|展示|コンサート|콘서트|뮤지컬|연극)/g,'$1 $2')
@@ -22,6 +45,7 @@ function words(input:string){
 export function queryRange(query:string,today:string){
  const tokens=words(query);
  if(tokens.includes('weekend')||tokens.includes('주말')||tokens.includes('週末'))return weekend(today);
+ if(tokens.some(w=>/^(today|오늘|今日|hoy)$/.test(w)) && tokens.some(w=>/^(tomorrow|내일|明日|manana)$/.test(w)))return {date:today,until:addDays(today,1)};
  const day=tokens.some(w=>/^(today|오늘|今日|hoy)$/.test(w))?today:tokens.some(w=>/^(tomorrow|내일|明日|manana)$/.test(w))?addDays(today,1):'';
  return {date:day,until:day};
 }
@@ -44,10 +68,15 @@ export function queryEvents(events: CultureEvent[], filters: Filters, saved: Rea
   const limit=addDays(today,7);
   if(conflictingDate(filters,today))return [];
   const terms = shortcut?[]:words(key);
+  const range=queryRange(key,today);
+  const from=[filters.date,range.date].sort().at(-1)!;
+  const to=[filters.until||filters.date,range.until].filter(Boolean).sort()[0];
   const tests = terms.map(word => {
     if (/^(무료|free|無料|gratis|gratuitos?|gratuitas?)$/.test(word)) return (e:CultureEvent)=>e.free;
     if (/^(유료|paid|有料|pago)$/.test(word)) return (e:CultureEvent)=>!e.free && !!e.fee;
-    if(terms.length>1 && /^(in|de|en|서울|seoul|ソウル|seul)$/.test(word))return ()=>true;
+    if((terms.length>1 || /things to do/i.test(key)) && /^(in|de|en|서울|seoul|ソウル|seul)$/.test(word))return ()=>true;
+    if(word==='opennow')return (e:CultureEvent)=>['open','soon'].includes(status(e,today));
+    if(/^[ᄀ-ᄒ]{2,}$/.test(word))return (e:CultureEvent)=>normalize(initials(e.title+' '+e.place)).includes(word);
     const topic=subtypes[topicMatchers.findIndex(r=>r.test(word))];
     if(topic)return (e:CultureEvent)=>topic.test(searchText(e,translated.get(e.id))+' '+normalize(e.audience));
     const category = /^(전시회?|exhibitions?|展覧会|展示|exposicion|exposiciones)$/.test(word) ? 'exhibition'
@@ -56,14 +85,18 @@ export function queryEvents(events: CultureEvent[], filters: Filters, saved: Rea
     if(category) return (e:CultureEvent)=>e.category===category || (terms.length===1 && searchText(e,translated.get(e.id)).includes(word));
     const day = /^(today|오늘|今日|hoy)$/.test(word)?today:/^(tomorrow|내일|明日|manana)$/.test(word)?addDays(today,1):'';
     const range = /^(weekend|주말|週末)$/.test(word)?weekend(today):{date:day,until:day};
-    if(range.date) return (e:CultureEvent)=>e.start<=range.until && e.end>=range.date;
+    if(range.date) return ()=>true;
     const district = areaKeys.get(word);
     if(district) return (e:CultureEvent)=>e.district===district;
     return (e:CultureEvent)=>searchText(e,translated.get(e.id)).includes(word);
   });
-  return events.filter(e => (!filters.date ? includePast || filters.saved || e.end >= today : e.start <= (filters.until || filters.date) && e.end >= filters.date)
+  return events.filter(e => (!from ? includePast || filters.saved || !!firstDay(e,today) : !!firstDay(e,from,to))
     && (!filters.ongoing || e.start <= today && e.end >= today)
     && (filters.category === 'all' || e.category === filters.category)
+    && (!filters.areas?.length || filters.areas.includes(e.district))
+    && (!filters.open || ['open','soon'].includes(status(e,today)))
+    && (!filters.walk || (hours(e).walkIn && !hours(e).booking))
+    && (!filters.paid || (!e.free && !!e.fee))
     && (!filters.district || e.district === filters.district)
     && (!filters.free || e.free) && (!filters.saved || saved.has(e.id))
     && (!shortcut || (e[shortcut]>=today && e[shortcut]<=limit)) && tests.every(test=>test(e)));

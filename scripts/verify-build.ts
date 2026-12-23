@@ -17,7 +17,7 @@ for (const url of assets) {
   assert.ok(worker.includes(url), `Offline cache missing ${url}`);
 }
 assert.deepEqual((await readdir('dist/assets')).sort(), assets.map(url => url.split('/').at(-1)!).sort(), 'Old bundles must not survive a build');
-assert.deepEqual((await readdir('dist')).sort(), ['assets', 'favicon-32x32.png', 'index.html', 'robots.txt', 'service-worker.js'].sort(), 'Unexpected public output');
+assert.deepEqual((await readdir('dist')).sort(), ['assets', 'favicon-32x32.png','icon-192.png','icon-512.png', 'index.html','manifest.webmanifest', 'robots.txt', 'service-worker.js'].sort(), 'Unexpected public output');
 const config = JSON.parse(await readFile('vercel.json', 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
 for (const source of ['/', '/index.html']) {
   const policy = config.headers.find(entry => entry.source === source)?.headers.find(header => header.key === 'Cache-Control')?.value;

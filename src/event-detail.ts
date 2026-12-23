@@ -1,5 +1,6 @@
 import type { CultureEvent } from './events.ts';
-import { safeUrl } from './events.ts';
+import {firstDay,hours} from './hours.ts';
+import { safeUrl,seoulToday } from './events.ts';
 import { calendarLinks,pathFor } from './share.ts';
 import { mapLinks } from './maps.ts';
 import { messages } from './i18n.ts';
@@ -88,11 +89,14 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   if(typeof navigator.share==='function') tools.append(button(share,()=>void navigator.share({url:link,title:heading.textContent||e.title}).catch(()=>{})));
   const dates=el('details','calendar-export');
   const google=el('a','map-link','Google Calendar ↗'),file=el('a','map-link','Apple / ICS ↓');
-  const links=calendarLinks(displayEvent(e,initialFields),link);
+  const first=firstDay(e,seoulToday());
+  const links=calendarLinks({...displayEvent(e,initialFields),start:first||e.start,end:first||e.end},link);
   google.href=links.google;google.target='_blank';google.rel='noopener noreferrer';
   file.href=URL.createObjectURL(new Blob([links.ics],{type:'text/calendar;charset=utf-8'}));file.download='hiken.ics';
   dialog.addEventListener('close',()=>URL.revokeObjectURL(file.href),{once:true});
-  dates.append(el('summary','',calendar),google,file);dialog.append(tools,dates);
+  dates.append(el('summary','',calendar+' · '+first),google,file);dialog.append(tools);
+  if(first)dialog.append(dates);
+  if(hours(e).holiday)dialog.append(el('p','visit-note',{ko:'공휴일 운영 여부 확인',en:'Check holiday hours',ja:'祝日の営業を確認',es:'Consulta el horario festivo'}[locale]));
   const map = el('section', 'map-panel'); map.append(el('h3', '', x().map), el('p', 'muted', x().mapHint));
   const mapActions = el('div', 'map-actions');
   for (const [key, url] of Object.entries(mapLinks(e))) { const a = el('a', 'map-link', `${x()[key as 'naver' | 'kakao' | 'google']} ↗`); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; mapActions.append(a); }

@@ -6,6 +6,13 @@ const terms:Record<string,[string,string,string]>={
   '서울문화재단':['Seoul Foundation for Arts and Culture','ソウル文化財団','Fundación de Artes y Cultura de Seúl'],
   '국립극장':['National Theater of Korea','韓国国立劇場','Teatro Nacional de Corea'],
   '전연령':['All ages','全年齢','Todas las edades'],
+  '사전예약 필수':['Advance booking required','事前予約必須','Reserva previa obligatoria'],
+  '서울시청':['Seoul City Hall','ソウル市庁','Ayuntamiento de Seúl'],
+  '서울식물원':['Seoul Botanic Park','ソウル植物園','Jardín Botánico de Seúl'],
+  '서울시립과학관':['Seoul Science Center','ソウル市立科学館','Museo de Ciencias de Seúl'],
+  '국립현대미술관 서울':['MMCA Seoul','国立現代美術館ソウル','MMCA Seúl'],
+  '서울시립교향악단':['Seoul Philharmonic Orchestra','ソウル市立交響楽団','Orquesta Filarmónica de Seúl'],
+  '온라인 사전예약':['Book online in advance','オンライン事前予約','Reserva previa en línea'],
   '무료':['Free','無料','Gratis'],
   '유료':['Paid','有料','De pago'],
   '전 연령':['All ages','全年齢','Todas las edades'],
@@ -19,5 +26,9 @@ const terms:Record<string,[string,string,string]>={
   '국립중앙박물관':['National Museum of Korea','国立中央博物館','Museo Nacional de Corea']
 };
 export function glossary(text:string,language:TargetLanguage){
-  if(Object.hasOwn(terms,text.trim())) return terms[text.trim()]?.[{en:0,ja:1,es:2}[language]];
+  const normalized=text.trim().replace(/\s+/g,' ').replace(/사전\s*예약/g,'사전예약');
+  const i={en:0,ja:1,es:2}[language];
+  if(Object.hasOwn(terms,normalized))return terms[normalized]?.[i];
+  const price=normalized.match(/^(\d{1,3}(?:,\d{3})*|\d+)\s*원$/);
+  if(price)return price[1]!+[' KRW','ウォン',' KRW'][i]!;
 }

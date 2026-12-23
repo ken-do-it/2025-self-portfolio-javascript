@@ -1,0 +1,5 @@
+{
+ "id":"/","name":"서울문화산책 · Hiken","short_name":"Hiken","lang":"ko","start_url":"/","scope":"/",
+ "display":"standalone","theme_color":"#164c43","background_color":"#f8f7f3",
+ "icons":[{"src":"/icon-192.png","type":"image/png","sizes":"192x192"},{"src":"/icon-512.png","type":"image/png","sizes":"512x512"}]
+}

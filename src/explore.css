@@ -1,0 +1,73 @@
+.filter-row,.choices,.chips,.period{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.filter-row{margin:10px 0}
+.filter-row button,.tool-menu summary,.coverage summary{cursor:pointer;min-height:44px;font-size:14px;padding:10px}
+.chips:empty{display:none}
+.chips button,.open-filter{color:var(--green);background:var(--paper)}
+.filter-sheet{width:min(96vw,600px);max-height:85dvh;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:22px;padding:20px}
+.filter-sheet::backdrop{background:#061c1780}
+.filter-sheet .close{float:right}
+.period label{display:grid;gap:6px;flex:1;min-width:130px;font-size:14px}
+.period input{width:100%;min-height:46px;font-size:16px}
+.choices{margin-block:16px}
+.choices [aria-pressed=true]{background:#164c43;color:white}
+.filter-sheet .apply-filter{width:100%;position:sticky;bottom:0;background:#164c43;color:white;min-height:50px}
+.coverage{font-size:13px;color:var(--muted)}
+.coverage summary{padding-left:0}
+@media(max-width:700px){
+ .filter-sheet{margin:auto 0 0;width:100%;max-width:100%;border-radius:20px 20px 0 0;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+ .filter-row .reset,.filter-row button,.tool-menu summary{padding:9px 6px;font-size:13px}
+ .section-bar{margin-top:10px}
+ .section-bar h2{font-size:18px}
+ #app:not(.home-mode) .hero{position:sticky;top:0;z-index:5;background:var(--surface);padding:6px 0}
+ #app:not(.home-mode) .hero-copy .quick{margin:5px 0}
+ #app:not(.home-mode) .hero .search{margin:0}
+ #discover{scroll-margin-top:150px}
+}
+
+.formats{display:flex;gap:4px;justify-content:flex-end;margin:-44px 0 14px auto;width:fit-content}
+.formats button{min-height:44px;font-size:13px;padding:8px}
+.formats [aria-pressed=true]{background:#164c43;color:white}
+.result-count{padding-right:158px;min-height:44px;display:flex;align-items:center;margin:4px 0 0}
+.poster img{object-fit:contain;background:var(--paper)}
+.event-grid.compact{grid-template-columns:minmax(0,1fr);gap:14px}
+.compact .event-card{display:grid;grid-template-columns:minmax(96px,26%) minmax(0,1fr);align-items:start;gap:16px;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.compact .poster{width:100%;height:auto;aspect-ratio:3/4;max-height:225px;border-radius:10px}
+.compact .poster-art span{display:none}
+.compact .card-body{min-width:0;padding:0}
+.compact .card-body h3{font-size:17px;line-height:1.4;margin:7px 0;overflow-wrap:anywhere}
+.compact .card-body p{font-size:13px;margin:4px 0}
+.compact .badges{flex-wrap:wrap;gap:4px}
+.compact .badge{font-size:12px;padding:4px 6px}
+.compact .bookmark{top:4px;right:4px;min-height:44px;width:44px}
+.pick strong{-webkit-line-clamp:3}
+.pick-more{display:inline-block;margin-inline-start:10px;vertical-align:middle}
+.pick-more summary{cursor:pointer;list-style:none;min-width:44px;line-height:44px;text-align:center;color:var(--green)}
+.pick-more button{min-height:44px}
+.suggestion .pick-art{aspect-ratio:1.2}
+.hero-feature>img{object-fit:contain;object-position:right center}
+.hero-feature:after{background:linear-gradient(90deg,#112e26 5%,#112e26e6 42%,#112e2622 88%)}
+.feature-caption{max-width:68%}
+@media(max-width:500px){.compact .event-card{padding:9px;gap:10px}.compact .card-body h3{font-size:16px}.formats button{padding:5px;font-size:12px}.result-count{padding-right:146px}.shelf-list{grid-auto-columns:63%}}
+
+.visit input[type=number]{width:90px;margin-left:6px}
+.visit input:not([type]){width:100%}
+.itinerary>button{margin:3px}
+.visit{background:var(--surface);padding:14px 4px}
+.visit button{min-width:44px}
+
+.course{border-block:1px solid var(--line);margin:14px 0;padding-block:10px}
+.course summary{font-weight:700;color:var(--green);cursor:pointer;padding-block:12px}
+.course .choices>*{max-width:100%;min-width:0;flex:1 1 125px}
+.plan-route{grid-column:1/-1}
+
+.route-map summary{cursor:pointer;font-weight:700;padding-block:16px;color:var(--green)}
+.route-map svg{display:block;width:100%;max-height:55vh}
+.route-row button{text-align:left}
+.route-row a{display:inline-block}
+.map-modes button{min-height:44px;padding:9px}
+
+.update-ready{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:10}
+.install summary,.clear-data{cursor:pointer;min-height:44px;line-height:1.5;padding:12px}
+
+#results,.itinerary,.course,.map-board,.visit{scroll-margin-top:155px}
+@media(max-height:550px){#app:not(.home-mode) .hero{position:static}}

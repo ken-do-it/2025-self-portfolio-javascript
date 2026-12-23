@@ -1,5 +1,6 @@
 import type { CultureEvent } from './events.ts';
 import { read,write } from './preferences.ts';
+import { firstDay,available } from './hours.ts';
 import { slug } from './share.ts';
 import { el, button } from './dom.ts';
 import { districtName } from './districts.ts';
@@ -26,9 +27,9 @@ export function recommend(events: CultureEvent[], saved: Set<string>, recent: Cu
     if(e.district) areas.set(e.district,(areas.get(e.district)||0)+1);
   }
   const seen = new Set(interests.map(e => e.id));
-  const pool = events.filter(e => e.end >= today && (!hidden.length || !hidden.includes(slug(e)))).map(e => ({
+  const pool = events.filter(e => !!firstDay(e,today) && (!hidden.length || !hidden.includes(slug(e)))).map(e => ({
     e, score: (seen.has(e.id) ? -20 : 0) + Math.min(8,(areas.get(e.district)||0)*4) + Math.min(7,(categories.get(e.category)||0)*3)
-      + (e.start <= today ? 3 : 0) + Number(e.free) + Number(!!e.image)
+      + (available(e,today) ? 3 : e.start<=today?-8:0) + Number(e.free) + Number(!!e.image)
   })).sort((a,b) => b.score-a.score || a.e.end.localeCompare(b.e.end) || a.e.id.localeCompare(b.e.id));
   if(translated)pool.sort((a,b)=>Number(!!translated.get(b.e.id)?.title)-Number(!!translated.get(a.e.id)?.title));
   const picks: CultureEvent[] = [];
@@ -117,7 +118,10 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
     const wrap=el('div','suggestion');
     const hide=button(labels[0]!,()=>{write('hiken:hidden',[slug(e),...hidden].slice(0,100));refresh();});
     hide.setAttribute('aria-label',labels[0]+' '+title.textContent);
-    wrap.append(item,el('small','',reason),hide);list.append(wrap);
+    const menu=el('details','pick-more');
+    const toggle=el('summary','','•••');toggle.setAttribute('aria-label',labels[0]!);
+    menu.append(toggle,hide);
+    wrap.append(item,el('small','',reason),menu);list.append(wrap);
   }
   section.append(list);
   if(!historyMode && !list.childElementCount)section.append(el('p','muted',messages[locale].empty));

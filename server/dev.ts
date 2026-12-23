@@ -8,7 +8,7 @@ import syncHandler from '../api/syncTranslations.ts';
 import statusHandler from '../api/translationStatus.ts';
 try { process.loadEnvFile('.env.local'); } catch { /* Environment variables also supported. */ }
 const root = resolve('dist');
-const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain', '.xml': 'application/xml' };
+const types: Record<string, string> = { '.webmanifest':'application/manifest+json','.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.ico': 'image/x-icon', '.txt': 'text/plain', '.xml': 'application/xml' };
 export const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 const server = createServer(async (req, res) => {
   res.setHeader('Content-Security-Policy', csp);

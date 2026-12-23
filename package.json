@@ -11,6 +11,7 @@
     "start": "node server/dev.ts",
     "build": "npm run typecheck && npm test && node scripts/build.ts && node scripts/verify-build.ts",
     "typecheck": "tsc --noEmit",
+    "quality": "node scripts/quality.ts",
     "test:mobile": "node scripts/mobile.mjs",
     "test": "node --test tests/*.test.ts",
     "preview:fixture": "npm run build && node scripts/preview-fixture.ts",

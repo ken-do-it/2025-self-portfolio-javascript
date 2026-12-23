@@ -1,3 +1,4 @@
+import {status,hours,hourLabels} from './hours.ts';
 import { el, button } from './dom.ts';
 import { messages } from './i18n.ts';
 import type { Locale } from './i18n.ts';
@@ -14,7 +15,7 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   const fields = translations.get(e.id), display = displayEvent(e, fields);
   const article = el('article', `event-card ${e.category}`); const poster = el('div', 'poster');
   const art = el('div', 'poster-art'); art.setAttribute('aria-hidden', 'true'); art.append(el('span', '', 'SEOUL'), el('strong', '', e.category === 'exhibition' ? '展' : e.category === 'performance' ? '音' : '遊'), el('span', '', 'CULTURE & EVERYDAY')); poster.append(art);
-  if (safeUrl(e.image, true)) { const img = el('img'); img.src = safeUrl(e.image, true); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove()); poster.append(img); }
+  if (safeUrl(e.image, true)) { const img = el('img'); img.src = safeUrl(e.image, true); img.alt = display.title; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove()); poster.append(img); }
   const save = button(saved.has(e.id) ? '♥' : '♡', () => bookmark(e, save), 'bookmark');
   save.dataset.event=slug(e);
   save.setAttribute('aria-label', saved.has(e.id) ? t().unsave : t().save); save.setAttribute('aria-pressed', String(saved.has(e.id))); poster.append(save);
@@ -27,6 +28,10 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
     : days === 0 ? {ko:'오늘 종료',en:'Ends today',ja:'本日終了',es:'Último día'}[locale]
     : days <= 7 ? 'D−' + days : e.start>seoulToday() && Date.parse(e.start)-Date.parse(seoulToday())<=604800000
       ? {ko:'곧 시작',en:'Starts soon',ja:'まもなく開始',es:'Próximamente'}[locale] : '';
+  const h=hours(e),day=seoulToday(),labels=hourLabels[locale];
+  if(e.start<=day&&e.end>=day)badges.append(el('span','badge',labels[status(e,day)]));
+  if(h.booking)badges.append(el('span','badge',labels.book));
+  if(h.holiday)badges.append(el('span','badge',labels.holiday));
   if (state) badges.append(el('span','badge end-badge',state));
   if (e.district) venue.before(el('p','district-name', districtName(e.district,locale)));
   article.addEventListener('click', ev => {
