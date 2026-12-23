@@ -5,6 +5,14 @@ import { boundaries } from '../src/boundaries.ts';
 import { districts } from '../src/districts.ts';
 import { point, cluster } from '../src/event-map.ts';
 import { normalizeRows } from '../src/events.ts';
+import { homePath } from '../src/share.ts';
+test('returning from a discovery detail preserves even an explicit Korean locale on reload', () => {
+  for (const locale of ['ko', 'en', 'ja', 'es'] as const) {
+    const url = new URL(homePath(locale), 'https://www.hiken.org');
+    assert.equal(url.pathname, '/');
+    assert.equal(url.searchParams.get('lang'), locale);
+  }
+});
 const events=normalizeRows(['마포구','종로구','서초구','마포구','강남구','강동구'].map((district,i)=>({
   TITLE:'행사'+i,GUNAME:district,STRTDATE:'2026-11-01',END_DATE:i===5?'2026-11-02':'2026-11-30',
   CODENAME:i===1?'전시':i===2?'축제':'공연'

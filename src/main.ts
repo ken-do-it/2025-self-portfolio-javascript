@@ -1,6 +1,6 @@
 import { discovery, recentKeys, shelf } from './discovery.ts';
 import { eventMap } from './event-map.ts';
-import { slug,pathFor } from './share.ts';
+import { homePath, slug, pathFor } from './share.ts';
 import { read, write, storageFailed } from './preferences.ts';
 import { eventCard } from './event-card.ts';
 import { renderCalendar } from './calendar.ts';
@@ -67,7 +67,7 @@ function showDetail(event: CultureEvent) {
   dialog.addEventListener('close',()=>{
     if (!document.querySelector('dialog[open]')) {
       updateShelf();
-      history.replaceState(null,'','/'); document.title=t().brand+' · Hiken';
+      history.replaceState(null, '', homePath(locale)); document.title=t().brand+' · Hiken';
     }
   },{once:true});
 }
@@ -122,7 +122,13 @@ function render() {
   const lang = el('select'); lang.id = 'language'; lang.setAttribute('aria-label', t().language);
   const names = { ko: '한국어', en: 'English', ja: '日本語', es: 'Español' };
   locales.forEach(code => { const opt = el('option', '', names[code]); opt.value = code; opt.selected = code === locale; lang.append(opt); });
-  lang.addEventListener('change', () => { locale = lang.value as Locale; write('hiken:locale', locale); translations = new Map(); page = 1; render(); void load(); }); links.append(explore, savedButton); nav.append(logo, links, lang); header.append(nav);
+  lang.addEventListener('change', () => {
+    locale = lang.value as Locale;
+    write('hiken:locale', locale);
+    history.replaceState(null, '', homePath(locale));
+    translations = new Map(); page = 1; render(); void load();
+  });
+  links.append(explore, savedButton); nav.append(logo, links, lang); header.append(nav);
   const main = el('main', 'shell'); const hero = el('section', 'hero'); const copy = el('div', 'hero-copy');
   const headline = el('h1');
   for (const line of x().hero.split('\n')) headline.append(el('span', 'headline-line', line));

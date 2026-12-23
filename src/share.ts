@@ -10,6 +10,7 @@ export function slug(e: CultureEvent) {
   return [a,b].map(n=>(n>>>0).toString(16).padStart(8,'0')).join('');
 }
 export const pathFor=(e:CultureEvent,l:Locale)=>'/events/'+slug(e)+(l==='ko'?'':'?lang='+l);
+export const homePath = (locale: Locale) => '/?lang=' + locale;
 function escapeText(s:string){return s.replace(/\\/g,'\\\\').replace(/\r\n?|\n/g,'\\n').replace(/[,;]/g,'\\$&');}
 function fold(line:string) {
   let bytes=0,result='';
