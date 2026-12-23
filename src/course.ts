@@ -10,7 +10,12 @@ import {displayEvent,type TranslationMap} from './translations.ts';
 import {districtName,districts} from './districts.ts';
 import {matchesTopic} from './discovery.ts';
 
-import {alternatives} from './planner.ts';
+import {entries} from './journal.ts';
+import {read} from './preferences.ts';
+import {distance} from './distance.ts';
+import {fits} from './visits.ts';
+import {clock} from './hours.ts';
+import {alternatives,onlineOnly} from './planner.ts';
 export {alternatives,plan} from './planner.ts';
 const labels={
  ko:['문화 코스 만들기','전체','가족','혼자','데이트','전통문화','번역 완료','실내 명시','코스 제안','일정에 추가','시간','조건에 맞는 시간 정보가 부족합니다.'],
@@ -58,15 +63,35 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
    const field=el('label','course-option',title);
    control.oninput=()=>out.replaceChildren();field.append(control);advancedForm.append(field);
  }
+ const [near,cheap,mix,slow,mine,exclude,swap,travel]=({
+  ko:['가까운 곳','무료 우선','다양한 장르','여유롭게','저장 우선','방문한 행사 제외','교체','이동·대기'],
+  en:['Nearby','Free first','Variety','Relaxed','Saved first','Skip visited','Swap','Travel & wait'],
+  ja:['近距離','無料優先','多ジャンル','ゆったり','保存優先','訪問済みを除外','入替','移動・待機'],
+  es:['Cerca','Gratis primero','Variedad','Sin prisa','Favoritos','Excluir visitados','Cambiar','Traslado y espera']} as const)[lang];
+ const style=el('select','route-style'),excludePast=el('input'),toggle=el('label');
+ for(const [i,label] of [near,cheap,mix,slow,mine].entries())option(style,['near','free','mix','slow','saved'][i]!,label);
+ style.setAttribute('aria-label',c[0]);excludePast.type='checkbox';toggle.append(excludePast,exclude);
+ style.onchange=excludePast.onchange=()=>out.replaceChildren();
+ form.append(style,toggle);
  box.append(el('summary','',c[0]),form,more,el('p','muted',advice),button(c[8],()=>{
    out.replaceChildren();
    if(!day.value||!day.validity.valid||!time.value)return;
    const id=Number(topic.value),start=Math.max(minutes(time.value),day.value===seoulToday()?Math.ceil(seoulMinute()/15)*15:0);
-   const plans=alternatives(events.filter(e=>(!onlySaved.checked||saved.has(e.id))&&(!skip.checked||!hoursOn(e,day.value).booking)&&
-     (id===7?e.free:id===6?/실내/.test(e.description||''):matchesTopic(e,id,tr))),day.value,start,Number(budget.value)*60,existing,Number(duration.value),Number(buffer.value),area.value,pause.checked);
+   const visited=new Set(entries(read('hiken:journal')).filter(r=>r.date).map(r=>r.id));
+   const candidates=events.filter(e=>(!excludePast.checked||!visited.has(slug(e)))&&(!onlySaved.checked||saved.has(e.id))&&(!skip.checked||!hoursOn(e,day.value).booking)&&
+     (id===7?e.free:id===6?/실내/.test(e.description||''):matchesTopic(e,id,tr)));
+   const plans=alternatives(candidates,day.value,start,Number(budget.value)*60,existing,Number(duration.value),Math.max(Number(buffer.value),style.value==='slow'?60:0),area.value,pause.checked,{mode:style.value,saved});
    if(!plans.length){out.textContent=c[11];return;}
-   for(const [i,{rows,km}] of plans.entries()){
+   for(const [i,{rows}] of plans.entries()){
      const panel=el('section','course-card');
+     function paint(){
+     panel.replaceChildren();
+     const stops=rows.filter(v=>v.id!==pauseID);
+     const km=stops.slice(1).reduce((sum,v,k)=>sum+distance(index.get(stops[k]!.id)!,index.get(v.id)!),0);
+     const first=rows[0]!,last=rows.at(-1)!,end=minutes(last.time)+last.duration!;
+     const waiting=end-minutes(first.time)-rows.reduce((sum,v)=>sum+v.duration!,0);
+     panel.append(el('strong','',style.selectedOptions[0]!.text+' · '+first.time+'–'+clock(end)+' · '+(end-minutes(first.time))+' min'));
+     panel.append(el('p','',travel+' '+waiting+' min · '+rest+' '+(rows.length-stops.length)*45+' min'));
      panel.append(el('h3','',String.fromCharCode(65+i)+' · '+km.toFixed(1)+' km'));
      for(const v of rows){
        const e=index.get(v.id);
@@ -76,7 +101,14 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
        if(rows.some(v=>v.date<seoulToday()||v.date===seoulToday()&&minutes(v.time)<seoulMinute())){out.textContent=c[11];return;}
        accept(rows);
      },'primary'));
-     out.append(panel);
+     for(const [k,v] of stops.entries()){
+       const swaps=candidates.filter(e=>e.latitude!==undefined&&e.longitude!==undefined&&!onlineOnly(e)&&
+        (!area.value||k>0||e.district===area.value)&&!stops.some(s=>s.id===slug(e))&&!existing.some(s=>s.date===v.date&&s.id===slug(e))&&
+        hoursOn(e,v.date).start!==undefined&&fits(e,v)&&[stops[k-1],stops[k+1]].every(n=>!n||distance(e,index.get(n.id)!)<=5));
+       if(swaps.length)panel.append(button(v.time+' · '+swap,()=>{v.id=slug(swaps[0]!);paint();},'swap-stop'));
+     }
+     }
+     paint();out.append(panel);
    }
  },'generate'),out);
  return box;

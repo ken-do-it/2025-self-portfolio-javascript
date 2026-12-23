@@ -1,6 +1,7 @@
+import {saveImage} from './plan-export.ts';
 import {minutes,seoulMinute} from './hours.ts';
 import {button,el} from './dom.ts';
-import {dateKey,seoulToday,type CultureEvent} from './events.ts';
+import {seoulToday,type CultureEvent} from './events.ts';
 import {addDays} from './dates.ts';
 import {districtName} from './districts.ts';
 import {messages,type Locale} from './i18n.ts';
@@ -14,47 +15,9 @@ const copy={
  ja:['文化日記','訪問日','評価','ひとこと感想','フォルダ','記録を保存','記録を削除','訪問済み','次の予定','3日以内に終了','全件バックアップ（個人メモを含む）','復元','このブラウザの記録と設定を置き換えますか？','ファイルや空き容量をご確認ください。','このブラウザだけに保存されます。','イベントを選択'],
  es:['Mi diario cultural','Fecha de visita','Puntuación','Reseña personal','Carpeta','Guardar ficha','Borrar ficha','Visitados','Próxima visita','Terminan en 3 días','Copia completa con notas privadas','Restaurar copia','¿Reemplazar los datos y ajustes de este navegador?','Revisa el archivo o el espacio disponible.','Solo en este navegador.','Elegir evento']
 } as const;
-type Entry=Pick<CultureEvent,'title'|'category'|'district'>&{id:string;date:string;stars:number;note:string;folder:string};
-export function entries(raw:unknown):Entry[]{
- if(!Array.isArray(raw))return [];
- return raw.slice(0,500).filter(row=>row&&typeof row.id==='string'&&/^[a-f0-9]{16}$/.test(row.id)&&
-   [row.title,row.district,row.date,row.note,row.folder].every(s=>typeof s==='string'&&s.length<=4000)&&
-   ['performance','exhibition','festival'].includes(row.category)&&Number.isInteger(row.stars)&&row.stars>=0&&row.stars<=5&&
-   (!row.date||dateKey(row.date)===row.date));
-}
-const keys=['saved','journal','visits','recent','hidden','omit','topic','weekend','searches','searchNames','queries','locale','compact','dark'];
-export function parseBackup(raw:unknown){
- if(!raw||typeof raw!=='object'||!('version' in raw)||raw.version!=='hiken-1'||!('data' in raw)||!raw.data||typeof raw.data!=='object')throw Error();
- const data=raw.data as Record<string,unknown>;
- if(Object.keys(data).some(k=>!keys.includes(k))||!keys.every(k=>Object.hasOwn(data,k)))throw Error();
- for(const k of keys){
-   const v=data[k];if(v===null)continue;
-   if(k==='journal'||k==='visits'){
-     const parsed=k==='journal'?entries(v):parseVisits(v);
-     if(!Array.isArray(v)||parsed.length!==v.length)throw Error();
-     if(k==='visits'&&v.some(row=>row.note!==undefined&&(typeof row.note!=='string'||row.note.length>160)||row.duration!==undefined&&(!Number.isInteger(row.duration)||row.duration<5||row.duration>720)))throw Error();
-   }else if(k==='topic'){if(!Number.isInteger(v))throw Error();}
-   else if(k==='locale'){if(!['en','ko','es','ja'].includes(String(v))||typeof v!=='string')throw Error();}
-   else if(k==='searchNames'){if(!v||typeof v!=='object'||Array.isArray(v)||Object.values(v).some(s=>typeof s!=='string'))throw Error();}
-   else if(['dark','weekend','compact'].includes(k)){if(typeof v!=='boolean')throw Error();}
-   else if(!Array.isArray(v)||v.length>500||v.some(s=>typeof s!=='string'))throw Error();
- }
- return data;
-}
-function backup(){
- return Object.fromEntries(keys.map(k=>[k,read('hiken:'+k)]));
-}
-function restore(data:Record<string,unknown>){
- const before=backup();
- function apply(values:Record<string,unknown>){
-   for(const k of keys){
-     const name='hiken:'+k;
-     if(values[k]===null)localStorage.removeItem(name);
-     else localStorage.setItem(name,JSON.stringify(values[k]));
-   }
- }
- try{apply(data);}catch{apply(before);throw Error();}
-}
+import {entries,parseBackup,mergeRecords,backup,restore,type Entry} from './journal.ts';
+export {entries,parseBackup} from './journal.ts';
+export const conflictText={ko:'다른 탭에서 변경됐습니다. 새로고침해 주세요.',en:'Changed in another tab. Reload first.',ja:'別タブで変更されました。再読み込みしてください。',es:'Cambios en otra pestaña. Vuelve a cargar.'};
 export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:TranslationMap,open:(e:CultureEvent)=>void){
  const [heading,visited,rate,memo,folder,save,remove,total,next,ending,exportText,importText,replace,error,local,pick]=copy[lang];
  const box=el('details','profile'),body=el('div','journal');
@@ -63,7 +26,21 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
  const today=seoulToday();
  let month=today.slice(0,7),group='';
  box.append(el('summary','',heading),body);
- function draw(selected=''){
+ const [undo,merge,pre,draft]=({
+ ko:['삭제 취소','합치기 · 저장 행사, 기록, 일정 (현재 값 우선)','복원 전 백업','초안'],
+ en:['Undo deletion','Merge saved events, diary and visits (keep current)','Back up before restore','Draft'],
+ ja:['削除を取り消す','保存・記録・予定を統合（現在の内容を優先）','復元前にバックアップ','下書き'],
+ es:['Deshacer borrado','Unir favoritos, diario y visitas (priorizar actuales)','Copia antes de restaurar','Borrador']} as const)[lang];
+ let deleted:Entry|undefined;
+ let term='',facet='';
+ const [rename,annual,search,settings]=({ko:['폴더 이름 변경','연간 요약','기록 검색','백업 및 복원'],en:['Rename folder','Year in review','Search entries','Backup and restore'],ja:['フォルダ名を変更','年間まとめ','記録を検索','バックアップと復元'],es:['Renombrar carpeta','Resumen anual','Buscar entradas','Copia y restauración']} as const)[lang];
+ function draw(selected='',uid='',resume=''){
+   const snapshot=JSON.stringify(read('hiken:journal'));
+   function store(rows:Entry[]){
+     if(snapshot!==JSON.stringify(read('hiken:journal'))){alert(conflictText[lang]);return false;}
+     if(rows.length>500){alert(error);return false;}
+     write('hiken:journal',rows);if(storageFailed){alert(error);return false;}return true;
+   }
    const visits=parseVisits(read(key)),records=entries(read('hiken:journal'));
    const ids=new Set(visits.map(v=>v.id));
    const choices=events.filter(e=>saved.has(e.id)||ids.has(slug(e)));
@@ -72,21 +49,35 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    body.replaceChildren(el('p','muted',local),el('strong','',messages[lang].saved+' '+saved.size+' · '+total+' '+past.length));
    if(future)body.append(el('p','',next+' · '+future.date+' '+future.time+' '+title(index.get(future.id)!)));
    for(const e of choices.filter(e=>saved.has(e.id)&&e.end>=today&&e.end<=addDays(today,3)).slice(0,3))body.append(button(ending+' · '+title(e),()=>open(e)));
-   const calendar=el('input');calendar.type='month';calendar.value=month;calendar.setAttribute('aria-label',visited);
+   const calendar=el('input');calendar.type='month';calendar.value=month.length===7?month:"";calendar.setAttribute('aria-label',visited);
    calendar.onchange=()=>{month=calendar.value;draw();};body.append(calendar);
-   const monthly=past.filter(r=>r.date.startsWith(month));
+   const year=month.slice(0,4)||today.slice(0,4);
+   const annualRows=past.filter(r=>r.date.startsWith(year));
+   const yearly=button(annual+' '+year+' ↓ PNG',()=>saveImage(annual+' '+year,[total+' '+annualRows.length,...(['festival','performance','exhibition'] as const).map(k=>messages[lang][k]+' · '+annualRows.filter(r=>r.category===k).length)]));
+   yearly.disabled=!annualRows.length;
+   body.append(button(year+' · '+annualRows.length,()=>{month=year;facet='';draw();}),button(messages[lang].all,()=>{month=facet='';draw();}),yearly);
+   const fields=(r:Entry)=>[messages[lang][r.category],districtName(r.district,lang)];
+   const scope=records.filter(r=>r.date.startsWith(month)&&(!group||r.folder===group)&&[r.title,r.note,r.folder,...fields(r)].join(' ').toLowerCase().includes(term.toLowerCase()));
+   const monthly=scope.filter(r=>r.date);
    const counts=new Map<string,number>();
    for(const r of monthly)for(const k of [messages[lang][r.category],districtName(r.district,lang)])if(k)counts.set(k,(counts.get(k)||0)+1);
    for(const [k,n] of counts){
      const bar=el('progress');bar.max=monthly.length;bar.value=n;bar.setAttribute('aria-label',k);
-     body.append(el('small','',k+' · '+n),bar);
+     const filter=button(k+' · '+n,()=>{facet=facet===k?'':k;draw();});
+     filter.setAttribute('aria-pressed',String(facet===k));body.append(filter,bar);
    }
    const selector=el('select');selector.setAttribute('aria-label',pick);selector.append(new Option(pick,''));
    for(const e of choices)selector.append(new Option(title(e),slug(e)));
    selector.value=selected;selector.onchange=()=>draw(selector.value);body.append(selector);
-   const record=records.find(r=>r.id===selected),e=index.get(selected);
-   if(e||record){
-     const entry=record||{id:selected,title:title(e!),category:e!.category,district:e!.district,date:'',note:'',folder:'',stars:0};
+   if(deleted&&!records.some(r=>r.uid===deleted?.uid))body.append(button(undo,()=>{if(deleted&&store([deleted,...records])){deleted=undefined;draw();}},'undo-delete'));
+   try{for(const name of Object.keys(localStorage).filter(k=>k.startsWith('hiken:draft:'))){
+     const row=entries([read(name)])[0];
+     if(row&&name!==resume)body.append(button(draft+' · '+row.title,()=>draw(row.id,row.uid,name),'resume-draft'));
+   }}catch{/* Storage unavailable */}
+   const record=records.find(r=>r.uid===uid),e=index.get(selected);
+   const temp=resume?entries([read(resume)])[0]:undefined;
+   if(e||record||temp){
+     const entry=temp&&record&&temp.revision!==record.revision?{...temp,uid:crypto.randomUUID()}:temp||record||{uid:crypto.randomUUID(),id:selected,title:title(e!),category:e!.category,district:e!.district,date:'',note:'',folder:'',stars:0};
      const form=el('form','journal-edit');
      const date=el('input');date.type='date';date.max=today;date.value=entry.date;
      if(e){date.min=e.start;date.max=e.end<today?e.end:today;date.disabled=e.start>today;}
@@ -97,35 +88,56 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
      form.append(el('strong','',entry.title));
      for(const [name,input] of [[visited,date],[rate,stars],[memo,note],[folder,tag]] as const){const label=el('label','',name);label.append(input);form.append(label);}
      const submit=el('button','primary',save);submit.type='submit';form.append(submit);
-     const others=records.filter(r=>r.id!==selected);
+     const others=records.filter(r=>r.uid!==entry.uid);
+     let draftKey=resume||'hiken:draft:'+crypto.randomUUID();
+     let originalDraft=JSON.stringify(read(draftKey));
+     const values=()=>({...entry,date:date.value,stars:Number(stars.value),note:note.value,folder:tag.value});
+     form.oninput=()=>{
+       if(JSON.stringify(read(draftKey))!==originalDraft)draftKey='hiken:draft:'+crypto.randomUUID();
+       write(draftKey,values());originalDraft=JSON.stringify(values());if(storageFailed)form.setAttribute('data-error',error);};
+     const clear=()=>{try{if(JSON.stringify(read(draftKey))===originalDraft)localStorage.removeItem(draftKey);}catch{/* Keep draft */}};
+     form.append(button('× '+draft,()=>{if(confirm(remove+'?')){clear();draw();}}));
      function commit(rows:Entry[]){
-       if(rows.length>500){alert(error);return;}
-       write('hiken:journal',rows);if(storageFailed){alert(error);return;}group='';draw();
+       if(!store(rows))return;clear();deleted=rows.length===others.length?record:undefined;group=term=facet='';month=date.value.slice(0,7);draw();
      }
-     form.onsubmit=ev=>{ev.preventDefault();commit([{...entry,date:date.value,stars:Number(stars.value),note:note.value.trim(),folder:tag.value.trim()},...others]);};
-     if(record)form.append(button(remove,()=>{if(confirm(remove+'?'))commit(others);}));
+     form.onsubmit=ev=>{ev.preventDefault();commit([{...entry,revision:crypto.randomUUID(),date:date.value,stars:Number(stars.value),note:note.value.trim(),folder:tag.value.trim()},...others]);};
+     if(record&&record.uid===entry.uid)form.append(button(remove,()=>{if(confirm(remove+'?'))commit(others);}));
      body.append(form);
    }
    const folders=el('select');folders.setAttribute('aria-label',folder);folders.append(new Option(folder+' · '+messages[lang].all,''));
    for(const name of new Set(records.map(r=>r.folder).filter(Boolean)))folders.append(new Option(name,name));
    folders.value=group;folders.onchange=()=>{group=folders.value;draw();};
    if(records.length)body.append(folders);
-   for(const r of records.filter(r=>!group||r.folder===group))body.append(button([r.date,r.title,'★'.repeat(r.stars),r.note,r.folder].filter(Boolean).join(' · '),()=>draw(r.id),'journal-entry'));
+   if(group){
+     const change=(name:string)=>{if(store(records.map(r=>r.folder===group?{...r,revision:crypto.randomUUID(),folder:name}:r))){group=name;draw();}};
+     body.append(button(rename,()=>{const name=prompt(rename,group)?.trim();if(name&&name.length<=30)change(name);}),button(folder+' ×',()=>{if(confirm(folder+' → '+messages[lang].all+'?'))change('');}));
+   }
+   const query=el('input');query.type='search';query.placeholder=search;query.value=term;query.setAttribute('aria-label',search);
+   const searchForm=el('form','journal-search');
+   const run=el('button','',search);run.type='submit';searchForm.append(query,run);
+   searchForm.onsubmit=ev=>{ev.preventDefault();term=query.value.trim();facet='';draw();};
+   if(!counts.has(facet))facet='';
+   const matches=scope.filter(r=>!facet||fields(r).includes(facet));
+   body.append(searchForm,el('strong','',[month||messages[lang].all,facet,matches.length].filter(v=>v!=='').join(' · ')));
+   for(const r of matches)body.append(button([r.date,r.title,'★'.repeat(r.stars),r.note,r.folder].filter(Boolean).join(' · '),()=>draw(r.id,r.uid),'journal-entry'));
+   const tools=el('details','backup-settings');tools.append(el('summary','',settings));body.append(tools);
+   const mode=el('input'),prior=el('input');mode.type=prior.type='checkbox';
+   for(const [input,label] of [[mode,merge],[prior,pre]] as const){const line=el('label');line.append(input,label);tools.append(line);}
    const file=el('input');file.type='file';file.hidden=true;file.accept='.json';
    file.onchange=async()=>{
      const item=file.files?.[0];if(!item)return;
      try{
        if(item.size>6000000)throw Error();
        const data=parseBackup(JSON.parse(await item.text()));
-       if(confirm(replace+' ('+entries(data.journal).length+' / '+parseVisits(data.visits).length+')')){
-         restore(data);location.replace('/?saved=1');
+       if(confirm((mode.checked?merge:replace)+' ('+entries(data.journal).length+' / '+parseVisits(data.visits).length+')')){
+         if(prior.checked)download.click();restore(mode.checked?mergeRecords(backup(),data):data);location.replace('/?saved=1');
        }
      }catch{alert(error);}
    };
-   body.append(button(exportText,()=>{
+   const download=button(exportText,()=>{
      const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({version:'hiken-1',data:backup()})],{type:'application/json'}));
      a.download='hiken-personal.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
-   },'full-backup'),file,button(importText,()=>file.click()));
+   },'full-backup');tools.append(download,file,button(importText,()=>file.click()));
  }
  box.ontoggle=()=>{if(box.open)draw();};return box;
 }

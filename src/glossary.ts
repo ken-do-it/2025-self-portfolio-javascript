@@ -2,6 +2,12 @@ import {normalizeTime} from './hours.ts';
 import type { TargetLanguage } from './translations.ts';
 
 const terms:Record<string,[string,string,string]>={
+  '현장 접수':['On-site registration','当日受付','Inscripción presencial'],
+  '선착순':['First come, first served','先着順','Por orden de llegada'],
+  '관람료 무료':['Free admission','入場無料','Entrada gratuita'],
+  '매주 화요일 휴관':['Closed Tuesdays','毎週火曜休館','Cerrado los martes'],
+  '국립한글박물관':['National Hangeul Museum','国立ハングル博物館','Museo Nacional del Hangeul'],
+  '서울생활사박물관':['Seoul Museum of Everyday Life','ソウル生活史博物館','Museo de la Vida Cotidiana de Seúl'],
   '청와대 사랑채':['Cheongwadae Sarangchae','青瓦台サランチェ','Cheongwadae Sarangchae'],
   '구립은평뉴타운도서관':['Eunpyeong New Town Library','区立恩平ニュータウン図書館','Biblioteca de Eunpyeong New Town'],
   '소마미술관':['SOMA Museum of Art','ソマ美術館','Museo de Arte SOMA'],

@@ -18,7 +18,7 @@ function svg<K extends keyof SVGElementTagNameMap>(tag:K, attrs:Record<string,st
 }
 import {point,cluster} from './geometry.ts';
 export {point,cluster} from './geometry.ts';
-let locatedAt=0;
+let locatedAt=0,expiry=0;
 let nearbyPosition:GeolocationCoordinates|undefined,nearbyRadius=0;
 const zoomMemory=new Map<string,{level:number;x:number;y:number}>();
 export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Locale,translations:TranslationMap,initial:string,open:(e:CultureEvent)=>void,
@@ -67,10 +67,18 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   zoom.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-label',zoomText[i]!));
   board.append(info,zoom,frame,keys,credit);
   let origin=nearbyPosition && Date.now()-locatedAt<600000?nearbyPosition:undefined;
+  function scheduleExpiry(){
+    clearTimeout(expiry);
+    expiry=window.setTimeout(()=>{
+      origin=nearbyPosition=undefined;nearbyRadius=0;radius.value='0';
+      if(root.isConnected)draw(initial);
+    },Math.max(0,locatedAt+600000-Date.now()));
+  }
+  if(origin)scheduleExpiry();else{nearbyPosition=undefined;nearbyRadius=0;}
   const radius=el('select','radius');
   radius.setAttribute('aria-label',{ko:'직선거리 반경',en:'Radius',ja:'半径',es:'Radio'}[locale]);
   radius.append(new Option(messages[locale].all,'0'));
-  for(const n of [1,3,5])radius.append(new Option(n+' km',String(n)));
+  for(const n of [0.5,1,3,5])radius.append(new Option(n+' km',String(n)));
   radius.value=String(nearbyRadius);
   radius.onchange=()=>{nearbyRadius=Number(radius.value);draw(initial);};
   const nearLabels={
@@ -88,7 +96,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
     locate.disabled=true;
     navigator.geolocation.getCurrentPosition(pos=>{
       if(!root.isConnected)return;
-      nearbyPosition=origin=pos.coords;locatedAt=Date.now();locate.disabled=false;locate.textContent=back;draw(initial);
+      nearbyPosition=origin=pos.coords;locatedAt=Date.now();scheduleExpiry();locate.disabled=false;locate.textContent=back;draw(initial);
     },()=>{locate.disabled=false;status.textContent=denied;},{timeout:9000,maximumAge:60000});
   },'locate');
   const side=el('div','map-side'); const fold=button('',()=>{panel.hidden=!panel.hidden;syncFold();},'fold-list');
@@ -136,8 +144,9 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
       g.append(title,svg('circle',{r:radius,opacity:0}),svg('circle',{r:Math.min(radius-1.5,focus?34:25)}),text);
       const show=()=>{readout.textContent=name.split(' · ')[0]||'';};
       g.addEventListener('focus',show);g.addEventListener('pointerenter',show);
-      g.addEventListener('click',action);
-      g.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();action();}});
+      function activate(){action();if(focus)g.setAttribute('aria-pressed','true');}
+      g.addEventListener('click',activate);
+      g.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();activate();}});
       if(!focus){
         const caption=svg('text',{y:20,class:'region-label'});
         caption.textContent=name.split(' · ')[0]!.replace(/-gu$/i,'');
@@ -147,9 +156,24 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
     }
     function rows(list:CultureEvent[]) {
       panel.replaceChildren();panel.hidden=false;syncFold();
+      const count=document.querySelector('.result-count');
+      if(count)count.textContent=list.length.toLocaleString(locale)+' '+messages[locale].count;
+      panel.setAttribute('aria-label',messages[locale].results+' · '+list.length);
+      map.querySelectorAll('[aria-pressed]').forEach(g=>g.removeAttribute('aria-pressed'));
+      if(!list.length&&origin&&nearbyRadius){
+        const wider=[1,3,5].find(n=>n>nearbyRadius)||0;
+        panel.append(button('↗ '+(wider?wider+' km':messages[locale].all),()=>{nearbyRadius=wider;radius.value=String(wider);draw(area);},'expand-radius'));
+      }
       if(!list.length)panel.append(el('p','muted',messages[locale].empty));
       if(list!==items) panel.append(button('← '+districtName(area,locale)+' · '+items.length,()=>rows(items)));
-      const sorted=origin?[...list].sort((a,b)=>distance(origin!,a)-distance(origin!,b)):list;
+      const ordered=origin?[...list].sort((a,b)=>distance(origin!,a)-distance(origin!,b)):list;
+      const venues=new Map<string,CultureEvent[]>();
+      for(const e of ordered){
+        const key=e.district+'|'+(e.place.trim()||e.id);
+        if(!venues.has(key))venues.set(key,[]);
+        venues.get(key)!.push(e);
+      }
+      const sorted=[...venues.values()].flat();
       let offset=0;
       const next=button(more,()=>appendPage(),'more-places');
       function appendPage(){
@@ -172,6 +196,8 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
         fav.setAttribute('aria-pressed',String(saved.has(e.id)));
         const route=el('a','','Google Maps ↗');
         route.href=mapLinks(e).google;route.target='_blank';route.rel='noopener noreferrer';
+        const group=venues.get(e.district+'|'+(e.place.trim()||e.id))!;
+        if(group.length>1&&group[0]===e)panel.append(el('strong','venue-group',displayEvent(e,translations.get(e.id)).place+' · '+group.length));
         card.append(row,fav,route);panel.append(card);
       }
       offset+=20;

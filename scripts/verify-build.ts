@@ -7,15 +7,19 @@ const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"\s]+)"/g)].map(mat
 assert.equal(assets.length, 2, 'HTML must reference fingerprinted JS and CSS');
 assert.ok(assets.some(url => /^\/assets\/main-[\w-]+\.js$/.test(url)));
 assert.ok(assets.some(url => /^\/assets\/style-[a-f0-9]+\.css$/.test(url)));
-const chunks=(await readdir('dist/assets')).filter(n=>/^(?:boundaries|event-map|chunk)-[\w-]+\.js$/.test(n));
-for(const prefix of ['boundaries-','event-map-'])assert.ok(chunks.some(n=>n.startsWith(prefix)));
+const chunks=(await readdir('dist/assets')).filter(n=>/^(?:boundaries|event-map|chunk|course)-[\w-]+\.js$/.test(n));
+for(const prefix of ['boundaries-','event-map-','course-'])assert.ok(chunks.some(n=>n.startsWith(prefix)));
 assets.push(...chunks.map(n=>'/assets/'+n));
+let bytes=0;
 for (const url of assets) {
   const content = await readFile(`dist${url}`, 'utf8');
+  bytes+=Buffer.byteLength(content);
   assert.ok(content.length > 0, `Missing asset: ${url}`);
   assert.ok(!/SUPABASE_SECRET_KEY|CRON_SECRET|sb_secret_[A-Za-z0-9_-]+|Test fixtures — not real events/.test(content), 'Server credentials or test fixtures must not enter the client bundle');
   assert.ok(worker.includes(url), `Offline cache missing ${url}`);
 }
+assert.ok(bytes<265000,'Asset budget exceeded: '+bytes);
+console.log('Asset bytes',bytes);
 assert.deepEqual((await readdir('dist/assets')).sort(), assets.map(url => url.split('/').at(-1)!).sort(), 'Old bundles must not survive a build');
 assert.deepEqual((await readdir('dist')).sort(), ['assets', 'favicon-32x32.png','icon-192.png','icon-512.png', 'index.html','manifest.webmanifest', 'robots.txt', 'service-worker.js'].sort(), 'Unexpected public output');
 const config = JSON.parse(await readFile('vercel.json', 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };

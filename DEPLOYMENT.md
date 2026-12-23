@@ -121,3 +121,9 @@ Recommendation preferences, local visits and notes remain in the browser. JSON b
 Run npm run build, node scripts/quality.ts --live, and scripts/mobile.mjs with widths 320–430, 768 and desktop sizes. Verify time boundaries in Seoul, undo and redo after a deletion and a new memo, clean offline reloads, and restoration in an isolated browser. The service status view uses the loaded event payload. No additional polling or external translation jobs are scheduled.
 
 The diary, ratings, folders and review text are local to the browser. Full JSON backups contain private notes, searches, preferences and visits. Restore validates the version and keys and asks before replacing those local records. Shared routes and exported images omit notes. Nearby coordinates are only requested on demand and reused in page memory for up to ten minutes across map redraws. Distances are straight lines. Course choices compare up to eight starting candidates and show up to three distinct combinations. Opening hours and admission estimates should be confirmed with the organizer.
+
+## Stage 14 acceptance checks
+
+Run npm run build and start node server/dev.ts. Run node scripts/mobile.mjs http://127.0.0.1:4173/ 390 for Chromium and WebKit, with firefox as the last argument for Firefox. Repeat against the public URL after deployment. Use isolated contexts, including for backup restore. Verify manual date and time changes in KST against the downloaded ICS and the calendar link. Check a return visit, delete and undo, radius counts and offline reload after opening the map.
+
+Personal data stays in browser storage. Finish drafts before exporting. The hiken-1 backup covers committed records and settings. Merge preserves local entries on matching IDs, and replacement keeps unsaved drafts separate. Limits are 500 records and 30 itinerary rows. No new hosted jobs or credentials are required.

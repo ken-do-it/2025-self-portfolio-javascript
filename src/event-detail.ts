@@ -1,6 +1,7 @@
+import {seoulToday} from './events.ts';
 import type { CultureEvent } from './events.ts';
-import {firstDay,hours,hourLabels} from './hours.ts';
-import { safeUrl,seoulToday } from './events.ts';
+import {hours,hourLabels} from './hours.ts';
+import { safeUrl } from './events.ts';
 import { calendarLinks,pathFor } from './share.ts';
 import { mapLinks } from './maps.ts';
 import { messages } from './i18n.ts';
@@ -17,7 +18,7 @@ export function summary(e:CultureEvent,l:Locale){
  return {ko:'행사 정보 요약',en:'Event at a glance',ja:'イベント概要',es:'Resumen del evento'}[l]+' · '+info.join(' · ');
 }
 
-export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: Translation = {}, nearby: {title:string; open:()=>void}[] = [], first=firstDay(e,seoulToday())) {
+export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: Translation = {}, nearby: {title:string; open:()=>void}[] = []) {
   const t = () => messages[locale];
   const x = () => extra[locale];
   const formatted = (key: string) => formatEventDate(key, locale);
@@ -88,8 +89,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   } as const)[locale];
   const tools=el('div','detail-tools');
   const shareUrl=new URL(pathFor(e,locale),location.origin);
-  if(first && new URLSearchParams(location.search).has('date'))shareUrl.searchParams.set('date',first);
-  const link=shareUrl.href;
+  let link=shareUrl.href;
   const copyButton=button(copy,async()=>{
     try { await navigator.clipboard.writeText(link); copyButton.textContent=copied; }
     catch { const input=el('input'); input.readOnly=true; input.value=link; tools.replaceChildren(input); input.select(); }
@@ -99,12 +99,31 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   const dates=el('details','calendar-export');
   const google=el('a','map-link','Google Calendar ↗'),file=el('a','map-link','Apple / ICS ↓');
 
-  const links=calendarLinks({...displayEvent(e,initialFields),start:first||e.start,end:first||e.end},link);
-  google.href=links.google;google.target='_blank';google.rel='noopener noreferrer';
-  file.href=URL.createObjectURL(new Blob([links.ics],{type:'text/calendar;charset=utf-8'}));file.download='hiken.ics';
+  const label=el('summary'),allDay=el('input'),choice=el('label','all-day',calendar);
+  allDay.type='checkbox';choice.prepend(allDay);
+  dates.append(label,choice,google,file);dialog.append(tools);dl.after(dates);
+  let selected:import('./visits.ts').Visit|undefined;
+  function syncLinks(){
+    dates.hidden=!selected;
+    shareUrl.search='';
+    if(locale!=='ko')shareUrl.searchParams.set('lang',locale);
+    if(selected){
+      shareUrl.searchParams.set('date',selected.date);
+      shareUrl.searchParams.set('time',selected.time);
+    }
+    link=shareUrl.href;copyButton.textContent=copy;
+    if(file.href)URL.revokeObjectURL(file.href);
+    if(!selected)return;
+    const {date,time}=selected;
+    label.textContent=(allDay.checked?calendar:messages[locale].calendar)+' · '+date+(allDay.checked?'':' '+time+' KST');
+    const links=calendarLinks({...displayEvent(e,initialFields),start:date,end:date},link,allDay.checked?undefined:selected);
+    google.href=links.google;google.target='_blank';google.rel='noopener noreferrer';
+    file.href=URL.createObjectURL(new Blob([links.ics],{type:'text/calendar;charset=utf-8'}));file.download='hiken.ics';
+  }
+  allDay.onchange=syncLinks;
+  dialog.addEventListener('visit-change',ev=>{selected=(ev as CustomEvent).detail;syncLinks();});
   dialog.addEventListener('close',()=>URL.revokeObjectURL(file.href),{once:true});
-  dates.append(el('summary','',calendar+' · '+first),google,file);dialog.append(tools);
-  if(first)dl.after(dates);
+  dates.hidden=true;
   if(hours(e).holiday)dialog.append(el('p','visit-note',{ko:'공휴일 운영 여부 확인',en:'Check holiday hours',ja:'祝日の営業を確認',es:'Consulta el horario festivo'}[locale]));
   const map = el('section', 'map-panel'); map.append(el('h3', '', x().map), el('p', 'muted', x().mapHint));
   const mapActions = el('div', 'map-actions');
@@ -119,6 +138,16 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   actions.append(button(directions,()=>{map.scrollIntoView({block:'center'});mapActions.querySelector('a')?.focus({preventScroll:true});}));
   const url = safeUrl(e.url);
   if (url) { const a = el('a', 'primary', `${t().official} ↗`); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; actions.append(a); }
+  const jump=el('nav','detail-jump');
+  const [info,visit]=({ko:['정보','방문'],en:['Info','Visit'],ja:['情報','訪問'],es:['Datos','Visita']} as const)[locale];
+  for(const [name,target] of [[info,'dl'],[visit,'.visit-picker'],[x().map,'.map-panel'],[related,'.related']] as const){
+    if(target==='.related'&&!nearby.length||target==='.visit-picker'&&e.end<seoulToday())continue;
+    jump.append(button(name,()=>{
+      const section=dialog.querySelector<HTMLElement>(target);
+      if(section){section.tabIndex=-1;section.focus();section.scrollIntoView({block:'center'});}
+    }));
+  }
+  heading.after(jump);
   dialog.append(actions);
   dialog.addEventListener('close', () => { controller.abort(); dialog.remove(); });
   dialog.addEventListener('click', ev => { if (ev.target === dialog) { const r = dialog.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) dialog.close(); } });

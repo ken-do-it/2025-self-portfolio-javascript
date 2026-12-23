@@ -26,7 +26,7 @@ export function overlaps(a:Visit,b:Visit){
 
 export function fits(e:CultureEvent,v:Visit){
  const h=hoursOn(e,v.date),at=minutes(v.time);
- return available(e,v.date) && (h.start===undefined || (h.end===undefined?at===h.start||h.sessions.includes(at):at>=h.start))
+ return available(e,v.date) && (!h.sessions.length||h.sessions.includes(at)) && (h.start===undefined || (h.end===undefined?at===h.start||h.sessions.includes(at):at>=h.start))
   && (h.cutoff===undefined||at<h.cutoff) && (h.end===undefined||at+(v.duration??60)<=h.end);
 }
 export function slots(e:CultureEvent,date:string,today=seoulToday(),now=seoulMinute()){
@@ -37,10 +37,10 @@ export function slots(e:CultureEvent,date:string,today=seoulToday(),now=seoulMin
  return candidates.filter(n=>n>=minimum&&n+60<=1440&&(h.end===undefined||n+60<=h.end)&&(h.cutoff===undefined||n<h.cutoff))
    .map(n=>({id:slug(e),date,time:clock(n),duration:60}));
 }
-export function suggest(e:CultureEvent,from:string,visits:Visit[],today=seoulToday(),now=seoulMinute()){
+export function suggest(e:CultureEvent,from:string,visits:Visit[],today=seoulToday(),now=seoulMinute(),after=0){
  let day=firstDay(e,from<today?today:from);
  for(let i=0;day && i<=(visits.length+2)*7;i++){
-   const v=slots(e,day,today,now).find(row=>!visits.some(a=>sameVisit(a,row)));
+   const v=slots(e,day,after?day:today,Math.max(after,day===today?now:0)).find(row=>!visits.some(a=>sameVisit(a,row)));
    if(v)return v;
    day=firstDay(e,addDays(day,1));
  }
@@ -93,4 +93,11 @@ export function retime(rows:Visit[],from:number,to:number,index:Map<string,Cultu
  }
  if(items.slice(lo,hi+1).some(v=>items.some(a=>overlaps(v,a))))return;
  return items;
+}
+
+export function selectVisit(e:CultureEvent,date:string,time:string,today=seoulToday(),now=seoulMinute()){
+ const row={date,time,id:slug(e),duration:60};
+ if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||dateKey(date)!==date||!date||date<today||
+   (date===today&&minutes(time)<now)||minutes(time)+60>1440||!fits(e,row))return;
+ return row;
 }

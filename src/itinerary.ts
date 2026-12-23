@@ -1,6 +1,7 @@
+import {conflictText} from './profile.ts';
 import {saveImage,costLabel} from './plan-export.ts';
 import {routeMap} from './route-map.ts';
-import {course} from './course.ts';
+
 import {retime,visitHistory,backupRows,pauseID,parseVisits,key,overlaps,sameVisit,suggest,fits,type Visit} from './visits.ts';
 export {parseVisits,overlaps} from './visits.ts';
 import {seoulMinute,clock,minutes,hoursOn,hourLabels} from './hours.ts';
@@ -31,6 +32,11 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
 
  let drag=-1;
  let visits=parseVisits(read(key));
+ let snapshot=JSON.stringify(read(key));
+ function persistVisits(){
+   if(snapshot!==JSON.stringify(read(key))){alert(conflictText[lang]);return false;}
+   write(key,visits);snapshot=JSON.stringify(visits);return true;
+ }
  const stack=visitHistory(visits);
  const back=button(undo,()=>{visits=stack.undo();persist();},'undo');
  const forward=button({ko:'다시 실행',en:'Redo',ja:'やり直す',es:'Rehacer'}[lang],()=>{visits=stack.redo();persist();},'redo');
@@ -40,7 +46,7 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
   try{shared=parseVisits(JSON.parse(decodeURIComponent(location.hash.slice(6,12006)))).map(({id,date,time,duration})=>({id,date,time,duration}));}catch{/* Ignore invalid links. */}
  }
  function persist(){
-   write(key,visits);draw();
+   if(!persistVisits())return;draw();
    const profile=box.parentElement?.querySelector<HTMLDetailsElement>('.profile[open]');
    if(profile&&!profile.querySelector('.journal-edit'))profile.dispatchEvent(new Event('toggle'));
  }
@@ -53,10 +59,14 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
  function update(){stack.save(visits);persist();}
  function draw(){
   box.replaceChildren(el('h2','',heading+' · '+visits.length),el('p','muted',hint));
-  box.append(course(events,lang,translations,visits,rows=>{
+  const placeholder=el('div');
+  box.append(placeholder);
+  void import('./course.ts').then(({course})=>{
+    if(placeholder.isConnected)placeholder.replaceWith(course(events,lang,translations,visits,rows=>{
     if(visits.length+rows.length>30){alert(limit);return;}
     visits.push(...rows);update();
   },saved));
+  }).catch(()=>placeholder.append(button(messages[lang].retry,draw)));
   if(storageFailed)box.append(el('p','notice',messages[lang].storage));
   if(shared.length){
     const duplicates=shared.filter(v=>visits.some(a=>sameVisit(a,v))).length;
@@ -95,7 +105,7 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
     const length=el('input');length.type='number';length.min='5';length.max='720';length.value=String(v.duration??60);
     length.onchange=()=>{if(length.validity.valid&&length.value){v.duration=Number(length.value);update();}else length.value=String(v.duration??60);};
     const note=el('input');note.placeholder=memo;note.maxLength=160;note.value=v.note||'';
-    note.oninput=()=>{v.note=note.value;stack.save(visits,'note'+i);write(key,visits);sync();
+    note.oninput=()=>{v.note=note.value;stack.save(visits,'note'+i);if(!persistVisits())return;sync();
       if(storageFailed&&!row.querySelector('.save-failed'))row.append(el('p','warning save-failed',messages[lang].storage));};
     note.onblur=()=>stack.end();
     const finish=minutes(v.time)+(v.duration??60);
@@ -118,7 +128,7 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
     if(e && visits[i-1]?.date===v.date && previous && Number.isFinite(distance(e,previous)))row.append(el('small','',distance(e,previous).toFixed(1)+' km'));
     const entry=v.id===pauseID?{id:pauseID,title:pause,place:'',start:v.date,end:v.date,category:'festival' as const,free:true,district:'',fee:'',audience:'',url:'',image:''}:e;
     if(entry && (!e||fits(e,v))){
-      const links=calendarLinks(displayEvent(entry,translations.get(entry.id)),location.origin+(e?pathFor(e,lang):'/'),v);
+      const links=calendarLinks(displayEvent(entry,translations.get(entry.id)),location.origin+(e?pathFor(e,lang)+(lang==='ko'?'?':'&')+new URLSearchParams({date:v.date,time:v.time}):'/'),v);
       blocks.push(links.ics.split('BEGIN:VEVENT')[1]!.split('END:VEVENT')[0]!);
       const google=el('a','','Google Calendar ↗');google.href=links.google;google.target='_blank';google.rel='noopener noreferrer';
       row.append(google,button('Apple / ICS',()=>{

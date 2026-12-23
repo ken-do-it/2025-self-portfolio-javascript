@@ -1,3 +1,4 @@
+import {suggest} from './visits.ts';
 import {status,hours,hourLabels} from './hours.ts';
 import { el, button } from './dom.ts';
 import { messages } from './i18n.ts';
@@ -10,7 +11,7 @@ import { safeUrl, seoulToday } from './events.ts';
 import { displayEvent, translationCopy } from './translations.ts';
 import { formatEventDate } from './format.ts';
 export function eventCard(e: CultureEvent, locale: Locale, translations: TranslationMap, saved: Set<string>,
-  bookmark: (e: CultureEvent, b: HTMLButtonElement) => void, showDetail: (e: CultureEvent) => void,selected=seoulToday()) {
+  bookmark: (e: CultureEvent, b: HTMLButtonElement) => void, showDetail: (e: CultureEvent) => void,selected=seoulToday(),visited=false,after=0) {
   const t = () => messages[locale], formatted = (key:string) => formatEventDate(key, locale);
   const fields = translations.get(e.id), display = displayEvent(e, fields);
   const article = el('article', `event-card ${e.category}`); const poster = el('div', 'poster');
@@ -45,5 +46,15 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   const link=el('a','',display.title); link.href=pathFor(e,locale);
   link.addEventListener('click',ev=>{ if(!ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey){ev.preventDefault();showDetail(e);} });
   title.replaceChildren(link);
+  if(visited)badges.append(el('span','badge',{ko:'방문 완료',en:'Visited',ja:'訪問済み',es:'Visitado'}[locale]));
+  const visit=selected&&suggest(e,selected,[],undefined,undefined,after);
+  if(visit){
+    const label={ko:'방문 계획',en:'Plan visit',ja:'訪問予定',es:'Planificar'}[locale];
+    venue.after(button(label+' · '+visit.date.slice(5)+' '+visit.time,()=>{
+      showDetail(e);
+      const picker=document.querySelector<HTMLInputElement>('dialog[open] .visit-picker input');
+      picker?.focus();picker?.scrollIntoView({block:'center'});
+    },'card-plan'));
+  }
   article.append(poster, body); return article;
 }

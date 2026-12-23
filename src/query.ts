@@ -1,13 +1,13 @@
-import {firstDay,status,hours,hoursOn} from './hours.ts';
+import {available,firstDay,status,hours,hoursOn} from './hours.ts';
 import {districts} from './districts.ts';
 import type {Filters,CultureEvent} from './events.ts';
 import { addDays, weekend } from './dates.ts';
 const normalize = (value: string) => value.normalize('NFKC').replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+96)).toLocaleLowerCase().normalize('NFD').replace(/([a-z])\p{M}+/gu, '$1').normalize('NFC');
 const subtypes=[
- /콘서트|음악회|연주회|concerts?|コンサート|conciertos?/,
+ /콘서트|음악회|연주회|recital|concerts?|コンサート|conciertos?/,
  /뮤지컬|musicals?|ミュージカル|musicales/,
- /연극|theatre|theater|演劇|teatro/,
- /어린이|가족|아동|children|family|子供|コドモ|親子|familia|ninos/,
+ /연극|plays|theatre|theater|演劇|teatro/,
+ /어린이|가족|아동|kids|children|family|子供|コドモ|親子|familia|ninos/,
  /경복궁|gyeongbokgung|景福宮/, /홍대|hongdae|弘大/, /명동|myeongdong|明洞/, /인사동|insadong|仁寺洞/
 ];
 const topicMatchers=subtypes.map(r=>new RegExp('^(?:'+r.source+')$'));
@@ -26,6 +26,20 @@ export function relevance(query:string,fields:ReadonlyMap<string,Partial<Culture
 }
 function initials(s:string){
  return [...s].map(c=>/[가-힣]/.test(c)?'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[Math.floor((c.charCodeAt(0)-44032)/588)]:c).join('').replace(/\s/g,'');
+}
+export function afterMinute(query:string){
+ return Math.max(0,...words(query).filter(t=>/^after([01]?\d|2[0-3])$/.test(t)).map(t=>Number(t.slice(5))*60));
+}
+export function matchingDay(e:CultureEvent,from:string,to:string|undefined,min:number){
+ const start=from>e.start?from:e.start;
+ for(let i=0;i<7;i++){
+   const date=i?addDays(start,i):start;
+   if(date>e.end||to&&date>to)break;
+   if(!available(e,date))continue;
+   const h=hoursOn(e,date);
+   if(h.sessions.length?h.sessions.some(t=>t>=min):h.start!==undefined&&(h.end===undefined?h.start>=min:Math.min(h.end,h.cutoff??1440)>Math.max(min,h.start)))return date;
+ }
+ return '';
 }
 function words(input:string){
  return normalize(input.trim())
@@ -84,12 +98,7 @@ export function queryEvents(events: CultureEvent[], filters: Filters, saved: Rea
     if(/^after([01]?\d|2[0-3])$/.test(word)){
       const min=Number(word.slice(5))*60;
       return (e:CultureEvent)=>{
-        const date=firstDay(e,from||today,to);
-        if(!date)return false;
-        const h=hoursOn(e,date);
-        if(h.sessions.length)return h.sessions.some(t=>t>=min);
-        if(h.start===undefined)return false;
-        return h.end===undefined?h.start>=min:Math.min(h.end,h.cutoff??1440)>Math.max(min,h.start);
+        return !!matchingDay(e,from||today,to,min);
       };
     }
     if (/^(무료|free|無料|gratis|gratuitos?|gratuitas?)$/.test(word)) return (e:CultureEvent)=>e.free;
@@ -100,7 +109,7 @@ export function queryEvents(events: CultureEvent[], filters: Filters, saved: Rea
     const topic=subtypes[topicMatchers.findIndex(r=>r.test(word))];
     if(topic)return (e:CultureEvent)=>topic.test(searchText(e,translated.get(e.id))+' '+normalize(e.audience));
     const category = /^(전시회?|exhibitions?|展覧会|展示|exposicion|exposiciones)$/.test(word) ? 'exhibition'
-      : /^(공연|콘서트|performances?|concerts?|公演|コンサート|conciertos?|espectaculos?)$/.test(word) ? 'performance'
+      : /^(공연|콘서트|performances?|recital|concerts?|公演|コンサート|conciertos?|espectaculos?)$/.test(word) ? 'performance'
       : /^(축제|festivals?|祭り|フェスティバル)$/.test(word) ? 'festival' : '';
     if(category) return (e:CultureEvent)=>e.category===category || (terms.length===1 && searchText(e,translated.get(e.id)).includes(word));
     const day = /^(today|오늘|今日|hoy)$/.test(word)?today:/^(tomorrow|내일|明日|manana)$/.test(word)?addDays(today,1):'';
@@ -136,5 +145,5 @@ export function visitWindow(f:Filters,today:string){
 }
 export function visitDay(e:CultureEvent,f:Filters,today:string){
  const {from,until}=visitWindow(f,today);
- return firstDay(e,from,until);
+ const min=afterMinute(f.query);return min?matchingDay(e,from,until,min):firstDay(e,from,until);
 }

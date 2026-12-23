@@ -1,0 +1,52 @@
+import {dateKey,type CultureEvent} from './events.ts';
+import {read} from './preferences.ts';
+import {parseVisits} from './visits.ts';
+export type Entry=Pick<CultureEvent,'title'|'category'|'district'>&{uid?:string;revision?:string;id:string;date:string;stars:number;note:string;folder:string};
+export function entries(raw:unknown):Entry[]{
+ if(!Array.isArray(raw))return [];
+ return raw.slice(0,500).filter(row=>row&&typeof row.id==='string'&&/^[a-f0-9]{16}$/.test(row.id)&&
+   (row.revision===undefined||typeof row.revision==='string'&&/^[a-f0-9-]{1,64}$/.test(row.revision))&&(row.uid===undefined||typeof row.uid==='string'&&/^[a-f0-9-]{1,64}$/.test(row.uid))&&[row.title,row.district,row.date,row.note,row.folder].every(s=>typeof s==='string'&&s.length<=4000)&&
+   ['performance','exhibition','festival'].includes(row.category)&&Number.isInteger(row.stars)&&row.stars>=0&&row.stars<=5&&
+   (!row.date||dateKey(row.date)===row.date)).map(row=>({...row,uid:row.uid||row.id+'-'+row.date}));
+}
+const keys=['saved','journal','visits','recent','hidden','omit','topic','weekend','searches','searchNames','queries','locale','compact','dark'];
+export function parseBackup(raw:unknown){
+ if(!raw||typeof raw!=='object'||!('version' in raw)||raw.version!=='hiken-1'||!('data' in raw)||!raw.data||typeof raw.data!=='object')throw Error();
+ const data=raw.data as Record<string,unknown>;
+ if(Object.keys(data).some(k=>!keys.includes(k))||!keys.every(k=>Object.hasOwn(data,k)))throw Error();
+ for(const k of keys){
+   const v=data[k];if(v===null)continue;
+   if(k==='journal'||k==='visits'){
+     const parsed=k==='journal'?entries(v):parseVisits(v);
+     if(!Array.isArray(v)||parsed.length!==v.length)throw Error();
+     if(k==='visits'&&v.some(row=>row.note!==undefined&&(typeof row.note!=='string'||row.note.length>160)||row.duration!==undefined&&(!Number.isInteger(row.duration)||row.duration<5||row.duration>720)))throw Error();
+   }else if(k==='topic'){if(!Number.isInteger(v))throw Error();}
+   else if(k==='locale'){if(!['en','ko','es','ja'].includes(String(v))||typeof v!=='string')throw Error();}
+   else if(k==='searchNames'){if(!v||typeof v!=='object'||Array.isArray(v)||Object.values(v).some(s=>typeof s!=='string'))throw Error();}
+   else if(['dark','weekend','compact'].includes(k)){if(typeof v!=='boolean')throw Error();}
+   else if(!Array.isArray(v)||v.length>500||v.some(s=>typeof s!=='string'))throw Error();
+ }
+ return data;
+}
+export function backup(){
+ return Object.fromEntries(keys.map(k=>[k,read('hiken:'+k)]));
+}
+export function restore(data:Record<string,unknown>){
+ const before=backup();
+ function apply(values:Record<string,unknown>){
+   for(const k of keys){
+     const name='hiken:'+k;
+     if(values[k]===null)localStorage.removeItem(name);
+     else localStorage.setItem(name,JSON.stringify(values[k]));
+   }
+ }
+ try{apply(data);}catch{apply(before);throw Error();}
+}
+
+export function mergeRecords(before:Record<string,unknown>,incoming:Record<string,unknown>){
+ const journal=entries(before.journal),visits=parseVisits(before.visits);
+ const saved=[...new Set([...(before.saved as string[]||[]),...(incoming.saved as string[]||[])])];
+ for(const row of entries(incoming.journal))if(!journal.some(a=>a.uid===row.uid))journal.push(row);
+ for(const row of parseVisits(incoming.visits))if(!visits.some(a=>a.id===row.id&&a.date===row.date&&a.time===row.time))visits.push(row);
+ return parseBackup({version:'hiken-1',data:{...before,journal,visits,saved}});
+}

@@ -20,7 +20,7 @@ await writeFile('dist/index.html', html);
 const hash = createHash('sha256');
 hash.update(html);
 const files=Object.keys(bundle.metafile.outputs).map(k=>k.replace(/^dist/,'')).filter(k=>k!==js);
-const shared=files.filter(k=>k.startsWith('/assets/chunk-'));
+const shared=files.filter(k=>/^\/assets\/(chunk|course)-/.test(k));
 const chunks=files.filter(k=>!shared.includes(k));
 await build({ entryPoints: ['src/service-worker.ts'], outfile: 'dist/service-worker.js', bundle: true, minify: true, target: 'es2022', format: 'iife', define: { BUILD_ID: JSON.stringify(hash.digest('hex').slice(0, 12)), MAP_ASSETS:JSON.stringify(chunks), SHELL_ASSETS: JSON.stringify(['/', js, cssUrl,...shared, '/favicon-32x32.png','/icon-192.png','/icon-512.png','/manifest.webmanifest']) } });
 console.log('Built dist/');

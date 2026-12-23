@@ -51,8 +51,11 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         await visible('.bookmark[aria-pressed=true]');
         await click('.profile summary');await first('.journal>select').selectOption({index:1});
         await first('.journal-edit select').selectOption('5');await first('.journal-edit input:not([type])').fill('private-review');
+        await click('.profile summary');await click('.profile summary');await click('.resume-draft');
+        assert.equal(await first('.journal-edit select').inputValue(),'5');
+        assert.equal(await first('.journal-edit input:not([type])').inputValue(),'private-review');
         await click('.journal-edit .primary');await visible('.journal-entry');await fit();await click('.profile summary');
-        await click('.course summary');await click('.fine-tune summary');await visible('.course-option select');await fit();await click('.course summary');const allowNext=d=>d.accept();p.on('dialog',allowNext);
+        await click('.course summary');await first('.route-style').selectOption('mix');await click('.fine-tune summary');await visible('.course-option select');await fit();await click('.course summary');const allowNext=d=>d.accept();p.on('dialog',allowNext);
         await click('.add-visit');p.off('dialog',allowNext);await visible('.visit');await fit();
         await click('.add-pause');assert.equal(await p.locator('.visit').count(),2);
         await click('.visit:last-of-type .remove-visit');await click('.route-map summary');await visible('.route-map svg');await fit();
@@ -100,7 +103,7 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         await click('.map-board g');await visible('.map-hint strong');
         const district=new URL(p.url()).searchParams.get('district');assert.ok(district);
         const total=await first('.result-count').textContent();
-        await click('.map-board g');await visible('.venue-card a');
+        await click('.map-board g');await visible('.venue-card a');await visible('.map-board g[aria-pressed=true]');
         assert.match(await first('.venue-card a').getAttribute('href'),/^https:\/\/www.google.com\/maps/);
         await click('.map-event');await visible('dialog[open]');await fit();await click('.detail-dialog .close');
         await p.waitForURL(u=>u.searchParams.has('district'),{waitUntil:'commit'});
