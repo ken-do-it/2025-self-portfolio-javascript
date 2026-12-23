@@ -1,3 +1,4 @@
+import {normalizeTime} from './hours.ts';
 import type { TargetLanguage } from './translations.ts';
 
 const terms:Record<string,[string,string,string]>={
@@ -18,6 +19,7 @@ const terms:Record<string,[string,string,string]>={
   '국립현대미술관 서울':['MMCA Seoul','国立現代美術館ソウル','MMCA Seúl'],
   '서울시립교향악단':['Seoul Philharmonic Orchestra','ソウル市立交響楽団','Orquesta Filarmónica de Seúl'],
   '온라인 사전예약':['Book online in advance','オンライン事前予約','Reserva previa en línea'],
+  '무료 관람':['Free admission','入場無料','Entrada gratuita'],
   '무료':['Free','無料','Gratis'],
   '유료':['Paid','有料','De pago'],
   '전 연령':['All ages','全年齢','Todas las edades'],
@@ -34,6 +36,21 @@ export function glossary(text:string,language:TargetLanguage){
   const normalized=text.trim().replace(/\s+/g,' ').replace(/사전\s*예약/g,'사전예약');
   const i={en:0,ja:1,es:2}[language];
   if(Object.hasOwn(terms,normalized))return terms[normalized]?.[i];
+  const schedule=normalizeTime(normalized);
+  const range=schedule.match(/^([01]\d:\d\d|2[0-3]:\d\d)\s*[~–-]\s*([01]\d:\d\d|2[0-3]:\d\d)$/);
+  if(range&&/[가-힣]/.test(normalized))return range[1]+' – '+range[2];
+  const last=schedule.match(/^입장\s*마감\s*:?\s*((?:[01]\d|2[0-3]):[0-5]\d)$/);
+  if(last)return ['Last entry ','最終入場 ','Último acceso '][i]!+last[1];
+  const adult=normalized.match(/^성인\s*(\d{1,3}(?:,\d{3})*|\d+)\s*원$/);
+  if(adult)return ['Adults ','大人 ','Adultos '][i]!+adult[1]+[' KRW','ウォン',' KRW'][i]!;
+  const floor=normalized.match(/^(.+?)\s+([1-9]\d?)층$/);
+  if(floor&&Object.hasOwn(terms,floor[1]!))return terms[floor[1]!]![i]+[' · Floor '+floor[2],'・'+floor[2]+'階',' · Planta '+floor[2]][i]!;
+  const closed=normalized.match(/^매주\s*([일월화수목금토])요일\s*휴관$/);
+  if(closed){
+    const day='일월화수목금토'.indexOf(closed[1]!);
+    return ['Closed on '+['Sundays','Mondays','Tuesdays','Wednesdays','Thursdays','Fridays','Saturdays'][day],
+      '毎週'+'日月火水木金土'[day]+'曜休館','Cerrado los '+['domingos','lunes','martes','miércoles','jueves','viernes','sábados'][day]][i];
+  }
   const price=normalized.match(/^(\d{1,3}(?:,\d{3})*|\d+)\s*원$/);
   if(price)return price[1]!+[' KRW','ウォン',' KRW'][i]!;
 }

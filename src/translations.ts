@@ -25,7 +25,7 @@ export function displayEvent(event: CultureEvent, fields?: Translation): Culture
   return { ...event, ...fields };
 }
 export function translationComplete(event: CultureEvent, fields: Translation = {}): boolean {
-  return translationFields.every(key => !/[가-힣]/.test(event[key] || '') || typeof fields[key] === 'string');
+  return translationFields.every(key => !/[가-힣]/.test(event[key] || '') || !!fields[key]?.trim());
 }
 export const translationCopy = {
   ko: { pending: '번역 준비 중 · 아직 번역되지 않은 내용은 한국어로 표시됩니다.', coverage: '번역은 순차적으로 추가됩니다. 검색은 현재 저장된 번역과 한국어 원문을 함께 찾습니다.', notice: '공개 행사 내용은 자동 번역을 위해 MyMemory로 전송되고 Supabase에 저장됩니다. 기계번역은 부정확할 수 있습니다.', privacy: '관심 행사·언어·최근 조회 데이터는 이 브라우저에 보관됩니다. 공개 행사 원문과 번역은 Supabase에 저장하며, 공개 행사 텍스트만 MyMemory로 전송합니다.', note: '서울시 공개 행사 정보입니다. 번역은 순차적으로 제공됩니다. 일정과 요금은 주최 측 원문을 확인하세요.' },

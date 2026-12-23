@@ -15,11 +15,12 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   const fields = translations.get(e.id), display = displayEvent(e, fields);
   const article = el('article', `event-card ${e.category}`); const poster = el('div', 'poster');
   const art = el('div', 'poster-art'); art.setAttribute('aria-hidden', 'true'); art.append(el('span', '', 'SEOUL'), el('strong', '', e.category === 'exhibition' ? '展' : e.category === 'performance' ? '音' : '遊'), el('span', '', 'CULTURE & EVERYDAY')); poster.append(art);
-  if (safeUrl(e.image, true)) { const img = el('img'); img.src = safeUrl(e.image, true); img.alt = display.title; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove()); poster.append(img); }
+  if (safeUrl(e.image, true)) { const img = el('img'); img.src = safeUrl(e.image, true); img.alt = '';img.addEventListener('load',()=>poster.classList.add('loaded'),{once:true}); img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove()); poster.append(img); }
   const save = button(saved.has(e.id) ? '♥' : '♡', () => bookmark(e, save), 'bookmark');
   save.dataset.event=slug(e);
   save.setAttribute('aria-label', saved.has(e.id) ? t().unsave : t().save); save.setAttribute('aria-pressed', String(saved.has(e.id))); poster.append(save);
   const body = el('div', 'card-body'); const badges = el('div', 'badges'); badges.append(el('span', 'badge', t()[e.category])); if (e.free) badges.append(el('span', 'badge free', t().free));
+  else if(e.fee) badges.append(el('span','badge paid',{ko:'유료',en:'Paid',ja:'有料',es:'De pago'}[locale]));
   const title = el('h3', '', display.title); title.lang = fields?.title !== undefined ? locale : 'ko'; const venue = el('p', 'venue', display.place); venue.lang = fields?.place !== undefined ? locale : 'ko';
   if (locale !== 'ko' && fields?.title === undefined) badges.append(el('span', 'translation-pending', translationCopy[locale].pending));
   body.append(badges, title, el('p', 'dates', e.start === e.end ? formatted(e.start) : `${formatted(e.start)} — ${formatted(e.end)}`), venue, button(`${t().detail} ↗`, () => showDetail(e), 'detail-link'));

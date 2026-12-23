@@ -1,3 +1,4 @@
+import {suggest} from './visits.ts';
 import {available} from './hours.ts';
 import {el,button} from './dom.ts';
 import {safeUrl,type CultureEvent} from './events.ts';
@@ -17,7 +18,7 @@ export function buildHero(hero:HTMLElement,copy:HTMLElement,explore:HTMLButtonEl
 
 
   const localized=current.filter(e=>locale==='ko'||translations.get(e.id)?.title);
-  const pool=localized.length?localized:current;
+  const pool=(localized.length?localized:current).filter(e=>suggest(e,today,[],today)?.date===(e.start>today?e.start:today));
   const featured = pool.filter(e => e.image && e.start >= today && available(e,e.start)).sort((a, b) => a.start.localeCompare(b.start))[0] || pool.find(e => e.image && available(e,today));
   const graphic = el('div', 'hero-feature');
   if (featured) {

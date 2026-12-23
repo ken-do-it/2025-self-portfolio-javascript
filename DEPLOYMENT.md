@@ -115,3 +115,9 @@ Run npm run test:mobile with the URL and widths 320, 360, 390, 430, 768 and 1440
 Run npm run build and node scripts/quality.ts --live. The server logs only aggregate row exclusion counts. Existing daily translation limits and service permissions are unchanged. Check a selected date against the detail calendar and saved itinerary, including a closure and a page reload. Use node scripts/mobile.mjs http://127.0.0.1:4173/ 390 with Chromium and WebKit or append firefox for responsive desktop Firefox. Test 320–430px and desktop widths.
 
 Recommendation preferences, local visits and notes remain in the browser. JSON backup version 1 includes private notes and accepts legacy arrays on import. PNG exports and shared links omit notes. The estimated admission subtotal excludes ambiguous prices. Route intervals are user choices and do not reflect live transit.
+
+## Stage 13 verification
+
+Run npm run build, node scripts/quality.ts --live, and scripts/mobile.mjs with widths 320–430, 768 and desktop sizes. Verify time boundaries in Seoul, undo and redo after a deletion and a new memo, clean offline reloads, and restoration in an isolated browser. The service status view uses the loaded event payload. No additional polling or external translation jobs are scheduled.
+
+The diary, ratings, folders and review text are local to the browser. Full JSON backups contain private notes, searches, preferences and visits. Restore validates the version and keys and asks before replacing those local records. Shared routes and exported images omit notes. Nearby coordinates are only requested on demand and reused in page memory for up to ten minutes across map redraws. Distances are straight lines. Course choices compare up to eight starting candidates and show up to three distinct combinations. Opening hours and admission estimates should be confirmed with the organizer.

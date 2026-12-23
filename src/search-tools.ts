@@ -22,6 +22,10 @@ export function searchTools(locale:Locale,currentPath:()=>string,applyPath:(path
   });
   const storedPaths=read('hiken:searches');
   let paths:string[]=Array.isArray(storedPaths)?storedPaths.filter(v=>typeof v==='string'&&v.startsWith('/?')).slice(0,8):[];
+  const raw=read('hiken:searchNames');
+  const names:Record<string,string>=raw&&typeof raw==='object'&&!Array.isArray(raw)?raw as Record<string,string>:{};
+  const rename={ko:'이름 변경',en:'Rename',ja:'名前を変更',es:'Cambiar nombre'}[locale];
+  function saveNames(){write('hiken:searchNames',Object.fromEntries(paths.map(k=>[k,names[k]||''])));}
   const savedList=el('details');
   function drawSearches(){
     savedList.hidden=!paths.length;
@@ -30,17 +34,20 @@ export function searchTools(locale:Locale,currentPath:()=>string,applyPath:(path
       const row=el('div');
       const {filters:f,view:v}=parseState(path.slice(1));
       const caption=[f.query,districtName(f.district,locale),f.free?t().free:'',f.date,f.until,t()[f.category],v==='map'?discovery[locale].map:t()[v]].filter(Boolean).join(' · ');
-      row.append(button(caption,()=>{
+      row.append(button(names[path]||caption,()=>{
         applyPath(path);
         document.querySelector('#discover')?.scrollIntoView();
-      }),button(removeLabel,()=>{paths=paths.filter(s=>s!==path);write('hiken:searches',paths);drawSearches();}));
+      }),button(rename,()=>{
+        const name=prompt(rename,names[path]||caption);
+        if(name!==null){names[path]=name.trim().slice(0,50);saveNames();drawSearches();}
+      }),button(removeLabel,()=>{paths=paths.filter(s=>s!==path);write('hiken:searches',paths);saveNames();drawSearches();}));
       savedList.append(row);
     }
   }
   drawSearches();
   tools.append(copyLink,button(saveLabel,()=>{
     paths=[...new Set([currentPath(),...paths])].slice(0,8);
-    write('hiken:searches',paths);drawSearches();savedList.open=true;
+    write('hiken:searches',paths);saveNames();drawSearches();savedList.open=true;
   }),savedList);
   return tools;
 }

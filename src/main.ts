@@ -1,3 +1,5 @@
+import {hoursOn} from './hours.ts';
+import {profile} from './profile.ts';
 import {collectionsPanel} from './collections.ts';
 import {attachPlan} from './detail-plan.ts';
 import {visitDay,visitWindow} from './query.ts';
@@ -8,7 +10,7 @@ import { itinerary } from './itinerary.ts';
 import { modeButton,icon } from './appearance.ts';
 import { searchTools } from './search-tools.ts';
 import { discovery, recentKeys, shelf } from './discovery.ts';
-import { eventMap } from './event-map.ts';
+
 import { parseState,searchPath } from './navigation.ts';
 import { slug, pathFor } from './share.ts';
 import { read, write, storageFailed, clearPersonalData } from './preferences.ts';
@@ -156,6 +158,14 @@ function renderResults() {
     if(i===(homeMode?0:filters.saved?3:view==='map'?2:1))btn.setAttribute('aria-current','page');
     else btn.removeAttribute('aria-current');
   });
+  const activeCount=[filters.query,filters.date,filters.free,filters.paid,filters.open,filters.walk,filters.translated,filters.district,filters.ongoing,filters.category!=='all',...(filters.areas||[])].filter(Boolean).length;
+  const resetButton=document.querySelector<HTMLButtonElement>('.filter-row .reset');
+  if(resetButton)resetButton.hidden=!activeCount;
+  const opener=document.querySelector<HTMLButtonElement>('.open-filter');
+  if(opener){
+    opener.dataset.title??=opener.textContent||'';
+    opener.textContent=opener.dataset.title+(activeCount?' · '+activeCount:'');
+  }
   const host = document.querySelector<HTMLElement>('#results')!; host.replaceChildren();
   if (storageFailed) host.append(el('p', 'notice', t().storage));
   if (loading) { host.append(el('div', 'state skeleton', t().loading)); host.setAttribute('aria-busy', 'true'); return; }
@@ -178,6 +188,7 @@ function renderResults() {
   const order = (a:CultureEvent, b:CultureEvent) => rank(a,b) || (sort === 'ending' ? a.end.localeCompare(b.end) : sort === 'newest' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start));
   let result = filterEvents(available, filters, saved, now, translations).sort(order);
   if(filters.saved){
+    host.append(profile(events,saved,locale,translations,showDetail));
     host.append(itinerary(events,saved,locale,translations,visitWindow(filters,now)));
     const ended=result.filter(e=>e.end<now);
     const current=result.filter(e=>e.end>=now);
@@ -215,7 +226,18 @@ function renderResults() {
     button(t().explore,reset,'primary'));host.append(empty);return;
   }
   if (!result.length && filters.saved && !saved.size && document.querySelector('.visit'))return;
-  if (!result.length) { const empty = el('div', 'state'); empty.append(el('h3', '', t().empty), el('p', '', t().emptyHint), button(t().reset, reset, 'primary')); if(filters.query && (filters.free || filters.date || filters.district || filters.category!=='all')){
+  if (!result.length) { const empty = el('div', 'state'); empty.append(el('h3', '', t().empty), el('p', '', t().emptyHint), button(t().reset, reset, 'primary')); if(!filters.saved){
+      const variants:[string,Filters][]=[
+        [t().free,{...filters,free:false,query:filters.query.replace(/무료|free|無料|gratis|gratuitas?/gi,' ').trim()}],
+        [t().district,{...filters,district:'',areas:[]}],
+        [t().date,{...filters,date:'',until:''}]
+      ];
+      for(const [name,variant] of variants){
+        const count=filterEvents(available,variant,saved,now,translations).length;
+        if(count)empty.append(button(name+' × · '+count,()=>{filters=variant;page=1;syncUrl(true);render();},'relax'));
+      }
+    }
+    if(filters.query && (filters.free || filters.date || filters.district || filters.category!=='all')){
       empty.append(button({ko:'검색어만 유지',en:'Search without filters',ja:'検索語だけで探す',es:'Buscar sin filtros'}[locale],()=>{
         filters={...filters,category:'all',district:'',free:false,date:'',until:''};page=1;render();
       }));
@@ -234,7 +256,7 @@ function renderResults() {
       .filter(e=>!filters.saved || (e.end<today)===showEnded).sort(order) : result;
     const loadingMap=el('p','muted',t().loading);
     host.append(loadingMap);
-    void import('./boundaries.ts').then(({boundaries})=>{
+    void Promise.all([import('./boundaries.ts'),import('./event-map.ts')]).then(([{boundaries},{eventMap}])=>{
       if(!loadingMap.isConnected)return;
       loadingMap.replaceWith(eventMap(boundaries,allAreas,locale,translations,filters.district,showDetail,key=>{
       filters.district=key;
@@ -257,7 +279,10 @@ function renderResults() {
     grid.classList.toggle('compact',!!compact);
     Array.from(modes.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===Number(compact))));
   }
-  choices.forEach((name,i)=>modes.append(button(name,()=>{compact=i===1;write('hiken:compact',compact);paint();})));
+  choices.forEach((name,i)=>{
+    const option=button(i?'☰':'▦',()=>{compact=i===1;write('hiken:compact',compact);paint();});
+    option.title=name;option.setAttribute('aria-label',name);modes.append(option);
+  });
   paint();host.append(modes); const pages = Math.ceil(result.length / 12); page = Math.min(page, pages); syncUrl();
   const startDay=visitWindow(filters,now).from;
   result.slice((page - 1) * 12, page * 12).forEach(e => grid.append(eventCard(e, locale, translations, saved, bookmark, showDetail,startDay))); host.append(grid);
@@ -323,8 +348,12 @@ function render() {
   const clearQueries=button({ko:'검색 기록 지우기',en:'Clear searches',ja:'検索履歴を削除',es:'Borrar búsquedas'}[locale],()=>{
     queries=[]; write('hiken:queries',queries); suggest();
   },'query-clear');
+  const historyList=el('div','chips');
   function suggest(){
     clearQueries.hidden=!queries.length;
+    historyList.replaceChildren(...queries.map(term=>button(term+' ×',()=>{
+      queries=queries.filter(q=>q!==term);write('hiken:queries',queries);suggest();
+    })));
     const options=[...queries,t().free+' '+t().performance,t().today+' '+t().exhibition,
       ...new Set(events.map(e=>districtName(e.district,locale)))];
     suggestions.replaceChildren(...options.map(v=>{const o=el('option');o.value=v;return o;}));
@@ -343,7 +372,7 @@ function render() {
   const tabs = el('div', 'categories');
 
   (['all', 'exhibition', 'performance', 'festival'] as Category[]).forEach(category => {
-    const b = button(t()[category], () => { filters.category = category; for (const node of tabs.children) { node.classList.toggle('active', node === b); node.setAttribute('aria-pressed',String(node === b)); } apply(); }, filters.category === category ? 'active' : ''); b.setAttribute('aria-pressed', String(filters.category === category)); b.prepend(icon(category));tabs.append(b);
+    const b = button(category==='festival'?{ko:'축제·체험',en:'Festivals',ja:'祭り・体験',es:'Festivales'}[locale]:t()[category], () => { filters.category = category; for (const node of tabs.children) { node.classList.toggle('active', node === b); node.setAttribute('aria-pressed',String(node === b)); } apply(); }, filters.category === category ? 'active' : ''); b.setAttribute('aria-pressed', String(filters.category === category)); b.prepend(icon(category));tabs.append(b);
   });
   const quick = el('div','quick');
   const labels = {ko:['내일','이번 주말'],en:['Tomorrow','This weekend'],ja:['明日','今週末'],es:['Mañana','Este fin de semana']} as const;
@@ -367,7 +396,7 @@ function render() {
     .filter(e=>(!draft.translated||translationComplete(e,translations.get(e.id)))&&(!draft.saved||(e.end<today)===showEnded)).length,next=>{
       filters=next;page=1;if(next.date)month=new Date(next.date.slice(0,7)+'-01T00:00:00Z');syncUrl(true);render();
     },reset);
-  const results = el('div'); results.id = 'results'; copy.append(search,suggestions,clearQueries,quick,browse);
+  const results = el('div'); results.id = 'results'; copy.append(search,suggestions,quick,browse);tools.append(clearQueries,historyList);
   controls.querySelector('.open-filter')?.after(sortSelect);
   discover.append(tabs, controls);
   if (filters.date) discover.append(button(formatted(filters.date) + (filters.until && filters.until !== filters.date ? ' – ' + formatted(filters.until) : '') + ' ×', () => chooseDate(''), 'date-chip'));
@@ -379,11 +408,27 @@ function render() {
     for(const [field,title] of [['title',{en:'Title',ja:'タイトル',es:'Título'}[locale]],['place',t().place],['time',x().time],['description',x().description]] as const){
       const rows=current.filter(e=>e[field]);
       const n=rows.filter(e=>!/[가-힣]/.test(e[field]!)||translations.get(e.id)?.[field]).length;
-      byField.append(el('p','',title+' · '+n+' / '+rows.length));
+      const progress=el('progress');progress.max=Math.max(1,rows.length);progress.value=n;
+      progress.setAttribute('aria-label',title);
+      byField.append(el('p','',title+' · '+n+' / '+rows.length),progress);
     }
     footer.append(byField);
     const ready=current.filter(e=>translationComplete(e,translations.get(e.id))).length;
     footer.append(el('p','muted',{en:'Ready on screen including glossary · Database counts below',ja:'用語集を含む表示可能件数 · 下記は保存済みの件数',es:'Disponibles con glosario · Abajo se muestran los datos guardados'}[locale]+' · '+ready+' / '+current.length));
+  }
+  if(updated&&!error){
+    const [name,active,check,partialLabel]={
+      ko:['서비스 상태','진행·예정 행사','시간 확인 필요','일부 원본 행 제외'],
+      en:['Service status','Current and upcoming','Check hours','Some source rows excluded'],
+      ja:['サービス状況','開催中・予定','時間要確認','一部の元データを除外'],
+      es:['Estado del servicio','Eventos actuales y próximos','Horario por confirmar','Algunos registros excluidos']
+    }[locale] as [string,string,string,string];
+    const panel=el('details','health');
+    panel.append(el('summary','',name),el('p','',t().updated+' · '+new Date(updated).toLocaleString(locale,{timeZone:'Asia/Seoul'})+' KST'),
+      el('p','',active+' · '+current.length),el('p','',check+' · '+current.filter(e=>hoursOn(e,e.start>today?e.start:today).start===undefined).length));
+    if(stale||offline)panel.append(el('p','',offline?x().offline:x().stale));
+    if(partial)panel.append(el('p','',partialLabel));
+    footer.append(panel);
   }
   footer.append(translationStatusPanel(locale), el('strong', '', t().footer), source, el('p', '', translationCopy[locale].note), el('p', '', translationCopy[locale].privacy), el('small', '', `© ${new Date().getFullYear()} Hiken · Seoul · ${x().sourceNote}`));
   const feedback = el('div','feedback'); feedback.id='feedback'; feedback.setAttribute('role','status');
@@ -407,8 +452,8 @@ function render() {
   }[locale] as [string,string];
   help.append(el('summary','',install),el('p','',instructions));
   footer.append(help);
-  if(updated)footer.append(el('small','',t().updated+' · '+new Date(updated).toLocaleString(locale,{timeZone:'Asia/Seoul'})+' KST'));
-  const clearLabel={ko:'이 브라우저의 저장 행사·일정·검색 기록·설정 모두 삭제',en:'Delete saved events, visits, searches and settings on this browser',ja:'このブラウザの保存・旅程・検索履歴・設定を削除',es:'Borrar eventos guardados, itinerario, búsquedas y ajustes del navegador'}[locale];
+
+  const clearLabel={ko:'이 브라우저의 저장 행사·일정·문화생활·검색 기록·설정 모두 삭제',en:'Delete saved events, visits, diary, searches and settings on this browser',ja:'このブラウザの保存・旅程・文化日記・検索履歴・設定を削除',es:'Borrar eventos guardados, itinerario, diario, búsquedas y ajustes del navegador'}[locale];
   footer.append(button(clearLabel,()=>{
     if(confirm(clearLabel+'?')){
       if(clearPersonalData())location.replace('/');
@@ -490,6 +535,8 @@ function refreshTime(){
  if(day!==renderedDay){
    renderedDay=day;
    void load();
+ }else if(homeMode&&!document.querySelector('.shelf :focus,.shelf details[open]')){
+   updateShelf();
  }else if(!homeMode&&!filters.saved&&view==='list'&&!document.querySelector('#results :focus')){
    if(filters.open||/지금|open now|営業中|abierto ahora/i.test(filters.query))renderResults();
    else document.querySelectorAll('.time-status').forEach(node=>node.dispatchEvent(new Event('refresh-time')));

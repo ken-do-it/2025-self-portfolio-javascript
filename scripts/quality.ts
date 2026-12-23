@@ -20,5 +20,6 @@ for(const lang of live?['ko','en','ja','es']:['ko']){
    checkHours:count(e=>hoursOn(e,e.start>today?e.start:today).start===undefined),weeklyClosures:count(e=>!!hoursOn(e,e.start>today?e.start:today).closed.size),
    noDescription:count(e=>!e.description),missingPlace:count(e=>!e.place),missingCoordinates:count(e=>!e.latitude||!e.longitude),
    missingFee:count(e=>!e.free&&!e.fee),missingOrInvalidImageURL:count(e=>!safeUrl(e.image,true)),
+   residualKorean:lang==='ko'?0:count(e=>Object.values(tr.get(e.id)||{}).some(s=>/[가-힣]/.test(s))),
    pending:lang==='ko'?0:count(e=>!translationComplete(e,tr.get(e.id)))});
 }

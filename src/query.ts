@@ -1,4 +1,4 @@
-import {firstDay,status,hours} from './hours.ts';
+import {firstDay,status,hours,hoursOn} from './hours.ts';
 import {districts} from './districts.ts';
 import type {Filters,CultureEvent} from './events.ts';
 import { addDays, weekend } from './dates.ts';
@@ -29,6 +29,14 @@ function initials(s:string){
 }
 function words(input:string){
  return normalize(input.trim())
+   .replace(/(?:오후\s*(1[0-2]|[1-9])시\s*이후|after\s*(1[0-2]|[1-9])\s*pm)/g,(_,ko,en)=>' after'+(Number(ko||en)%12+12)+' ')
+   .replace(/(?:after\s*|despues de las\s*)([01]?\d|2[0-3])(?::00)?\b|([01]?\d|2[0-3])時以降/g,(_,a,b)=>' after'+(a||b)+' ')
+   .replace(/오늘\s*저녁|tonight|今夜|esta noche/g,' today after18 ')
+   .replace(/저녁|evening|夕方|por la noche/g,' after18 ')
+   .replace(/아이와\s*갈\s*(?:만한\s*)?곳|with kids|子連レ|con ninos/g,' family ')
+   .replace(/실내|indoor[s]?|屋内|en interiores/g,' indooronly ')
+   .replace(/북촌한옥마을|bukchon hanok village|北村韓屋村/g,'북촌')
+   .replace(/전싀|exibitions|exhibiton|exposicones/g,'exhibition')
    .replace(/things to do|near me|내 주변|現在地周辺|cerca de mi/g,' ')
    .replace(/(오늘|내일|今日|明日|今週末|週末|無料|有料)(?:ノ)?(?=\S)/g,'$1 ')
    .replace(/(今日|明日|今週末|週末|無料|有料) ノ/g,'$1 ')
@@ -72,6 +80,18 @@ export function queryEvents(events: CultureEvent[], filters: Filters, saved: Rea
   const from=[filters.date,range.date].sort().at(-1)!;
   const to=[filters.until||filters.date,range.until].filter(Boolean).sort()[0];
   const tests = terms.map(word => {
+    if(word==='indooronly')return (e:CultureEvent)=>/실내|옥내/.test([e.place,e.description,e.title].join(' '));
+    if(/^after([01]?\d|2[0-3])$/.test(word)){
+      const min=Number(word.slice(5))*60;
+      return (e:CultureEvent)=>{
+        const date=firstDay(e,from||today,to);
+        if(!date)return false;
+        const h=hoursOn(e,date);
+        if(h.sessions.length)return h.sessions.some(t=>t>=min);
+        if(h.start===undefined)return false;
+        return h.end===undefined?h.start>=min:Math.min(h.end,h.cutoff??1440)>Math.max(min,h.start);
+      };
+    }
     if (/^(무료|free|無料|gratis|gratuitos?|gratuitas?)$/.test(word)) return (e:CultureEvent)=>e.free;
     if (/^(유료|paid|有料|pago)$/.test(word)) return (e:CultureEvent)=>!e.free && !!e.fee;
     if((terms.length>1 || /things to do/i.test(key)) && /^(in|de|en|서울|seoul|ソウル|seul)$/.test(word))return ()=>true;

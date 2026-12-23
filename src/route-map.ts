@@ -2,7 +2,7 @@ import {el,button} from './dom.ts';
 import type {Locale} from './i18n.ts';
 import type {CultureEvent} from './events.ts';
 import {displayEvent,type TranslationMap} from './translations.ts';
-import {point} from './event-map.ts';
+import {point} from './geometry.ts';
 import {mapLinks} from './maps.ts';
 import {pauseID,type Visit} from './visits.ts';
 const ns='http://www.w3.org/2000/svg';

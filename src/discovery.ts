@@ -1,3 +1,4 @@
+import {suggest} from './visits.ts';
 import {weekend} from './dates.ts';
 import type { CultureEvent } from './events.ts';
 import { read,write } from './preferences.ts';
@@ -33,7 +34,7 @@ export function recommend(events: CultureEvent[], saved: Set<string>, recent: Cu
   }
   const free=prefersFree(interests),range=weekend(today);
   const seen = new Set(interests.map(e => e.id));
-  const pool = events.filter(e => !!firstDay(e,today) && (!hidden.length || !hidden.includes(slug(e)))).map(e => ({
+  const pool = events.filter(e => !!suggest(e,today,[],today) && (!hidden.length || !hidden.includes(slug(e)))).map(e => ({
     e, score: (weekends&&firstDay(e,range.date,range.until)?10:0)+(free&&e.free?4:0)+(seen.has(e.id) ? -20 : 0) + Math.min(8,(areas.get(e.district)||0)*4) + Math.min(7,(categories.get(e.category)||0)*3)
       + (available(e,today) ? 3 : e.start<=today?-8:0) + Number(e.free) + Number(!!e.image)
   })).sort((a,b) => b.score-a.score || a.e.end.localeCompare(b.e.end) || a.e.id.localeCompare(b.e.id));

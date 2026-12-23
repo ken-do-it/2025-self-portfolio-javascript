@@ -1,5 +1,5 @@
-import {dateKey,type CultureEvent} from './events.ts';
-import {available,firstDay,minutes,hoursOn,clock} from './hours.ts';
+import {seoulToday,dateKey,type CultureEvent} from './events.ts';
+import {seoulMinute,available,firstDay,minutes,hoursOn,clock} from './hours.ts';
 import {slug} from './share.ts';
 import {addDays} from './dates.ts';
 export const pauseID='0000000000000000';
@@ -29,21 +29,68 @@ export function fits(e:CultureEvent,v:Visit){
  return available(e,v.date) && (h.start===undefined || (h.end===undefined?at===h.start||h.sessions.includes(at):at>=h.start))
   && (h.cutoff===undefined||at<h.cutoff) && (h.end===undefined||at+(v.duration??60)<=h.end);
 }
-export function suggest(e:CultureEvent,from:string,visits:Visit[]){
-
- let day=firstDay(e,from);
- for(let i=0;day && i<=visits.length;i++){
-   const h=hoursOn(e,day),at=h.start??600;
-   const v={id:slug(e),date:day,time:clock(at),duration:Math.max(5,Math.min(60,(h.end??at+60)-at))};
-   if(!visits.some(a=>sameVisit(a,v)))return v;
+export function slots(e:CultureEvent,date:string,today=seoulToday(),now=seoulMinute()){
+ if(date<today||!available(e,date))return [];
+ const h=hoursOn(e,date),minimum=date===today?now:0;
+ const candidates=h.sessions.length?h.sessions:h.start!==undefined&&h.end===undefined?[h.start]:
+   [Math.max(h.start??600,Math.ceil(minimum/15)*15)];
+ return candidates.filter(n=>n>=minimum&&n+60<=1440&&(h.end===undefined||n+60<=h.end)&&(h.cutoff===undefined||n<h.cutoff))
+   .map(n=>({id:slug(e),date,time:clock(n),duration:60}));
+}
+export function suggest(e:CultureEvent,from:string,visits:Visit[],today=seoulToday(),now=seoulMinute()){
+ let day=firstDay(e,from<today?today:from);
+ for(let i=0;day && i<=(visits.length+2)*7;i++){
+   const v=slots(e,day,today,now).find(row=>!visits.some(a=>sameVisit(a,row)));
+   if(v)return v;
    day=firstDay(e,addDays(day,1));
  }
 }
 
+function clone(rows:Visit[]){return rows.map(v=>({...v}));}
+export function visitHistory(initial:Visit[]){
+ const past:Visit[][]=[],future:Visit[][]=[];
+ let current=clone(initial),group='';
+ function move(source:Visit[][],target:Visit[][]){
+   const next=source.pop();
+   if(next){target.push(current);current=next;}
+   group='';return clone(current);
+ }
+ return {
+   save(rows:Visit[],batch=''){
+     if(JSON.stringify(rows)===JSON.stringify(current))return;
+     if(!batch||batch!==group)past.push(current);
+     if(past.length>50)past.shift();
+     current=clone(rows);future.length=0;group=batch;
+   },
+   end(){group='';},
+   undo:()=>move(past,future),redo:()=>move(future,past),
+   get canUndo(){return !!past.length;},get canRedo(){return !!future.length;}
+ };
+}
 export function backupRows(value:unknown){
  const rows=Array.isArray(value)?value:
    value && typeof value==='object' && 'version' in value && value.version===1 && 'visits' in value?value.visits:null;
  const valid=parseVisits(rows);
  if(!Array.isArray(rows)||!valid.length||valid.length!==rows.length)throw new Error('Invalid itinerary');
  return valid;
+}
+
+export function retime(rows:Visit[],from:number,to:number,index:Map<string,CultureEvent>,today=seoulToday(),now=seoulMinute()){
+ const items=clone(rows);
+ if(!items[from]||!items[to]||items[from]!.date!==items[to]!.date)return;
+ const lo=Math.min(from,to),hi=Math.max(from,to);
+ const start=minutes(items[lo]!.time);
+ if(items[lo]!.date<today||items[lo]!.date===today&&start<now)return;
+ const gaps=items.slice(lo,hi).map((row,i)=>Math.max(0,minutes(items[lo+i+1]!.time)-minutes(row.time)-(row.duration??60)));
+ items.splice(to,0,...items.splice(from,1));
+ let at=start;
+ for(let i=lo;i<=hi;i++){
+   const row=items[i]!,event=index.get(row.id);
+   row.time=clock(at);
+   at+=row.duration??60;
+   if(at>1440||row.id!==pauseID&&(!event||!fits(event,row)))return;
+   at+=gaps[i-lo]??0;
+ }
+ if(items.slice(lo,hi+1).some(v=>items.some(a=>overlaps(v,a))))return;
+ return items;
 }

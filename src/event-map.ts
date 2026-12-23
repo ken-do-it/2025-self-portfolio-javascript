@@ -1,3 +1,5 @@
+import {safeUrl} from './events.ts';
+import {formatEventDate} from './format.ts';
 import {distance} from './distance.ts';
 import type { CultureEvent } from './events.ts';
 import { slug } from './share.ts';
@@ -14,23 +16,10 @@ function svg<K extends keyof SVGElementTagNameMap>(tag:K, attrs:Record<string,st
   for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,String(v));
   return node;
 }
-export function point(e:CultureEvent) {
-  if(e.longitude===undefined || e.latitude===undefined) return;
-  const x=(e.longitude-126.74)*1500, y=(37.73-e.latitude)*1890;
-  if(x>=0 && x<=700 && y>=0 && y<=620) return {x,y};
-}
-export function cluster(items: CultureEvent[], span:number) {
-  const groups: {x:number; y:number; events:CultureEvent[]}[]=[];
-  for (const e of items) {
-    const p=point(e);
-    if (!p) continue;
-    const group=groups.find(g=>Math.hypot(g.x-p.x,g.y-p.y)<span*0.105);
-    if(group) group.events.push(e);
-    else groups.push({...p,events:[e]});
-  }
-  return groups;
-}
-
+import {point,cluster} from './geometry.ts';
+export {point,cluster} from './geometry.ts';
+let locatedAt=0;
+let nearbyPosition:GeolocationCoordinates|undefined,nearbyRadius=0;
 const zoomMemory=new Map<string,{level:number;x:number;y:number}>();
 export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Locale,translations:TranslationMap,initial:string,open:(e:CultureEvent)=>void,
   select:(key:string)=>void,saved:Set<string>,bookmark:(e:CultureEvent,b:HTMLButtonElement)=>void) {
@@ -56,9 +45,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   }
   const keys=el('details','area-key');
   keys.append(el('summary','',messages[locale].district+' · '+groups.size));
-  for(const [key,items] of groups){
-    if(key)keys.append(button(districtName(key,locale)+' · '+items.length,()=>select(key)));
-  }
+
   const frame=el('div','map-frame'),zoom=el('div','zoom');
   frame.append(map);
   let level=1;
@@ -79,7 +66,13 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   const zoomText={ko:['축소','확대'],en:['Zoom out','Zoom in'],ja:['縮小','拡大'],es:['Alejar','Acercar']}[locale];
   zoom.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-label',zoomText[i]!));
   board.append(info,zoom,frame,keys,credit);
-  let origin:GeolocationCoordinates|undefined;
+  let origin=nearbyPosition && Date.now()-locatedAt<600000?nearbyPosition:undefined;
+  const radius=el('select','radius');
+  radius.setAttribute('aria-label',{ko:'직선거리 반경',en:'Radius',ja:'半径',es:'Radio'}[locale]);
+  radius.append(new Option(messages[locale].all,'0'));
+  for(const n of [1,3,5])radius.append(new Option(n+' km',String(n)));
+  radius.value=String(nearbyRadius);
+  radius.onchange=()=>{nearbyRadius=Number(radius.value);draw(initial);};
   const nearLabels={
    ko:['내 위치에서 가까운 순 · 직선거리','위치를 확인할 수 없어요. 지역을 선택해 주세요.','기본 순서','더 보기'],
    en:['Near me · straight-line distance','Location unavailable. Select a district.','Default order','Show more'],
@@ -90,18 +83,39 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   const status=el('small');status.setAttribute('role','status');
   const locate=button(near,()=>{
     status.textContent='';
-    if(origin){origin=undefined;locate.textContent=near;draw(initial);return;}
+    if(origin){nearbyPosition=origin=undefined;nearbyRadius=0;radius.value='0';locate.textContent=near;draw(initial);return;}
     if(!navigator.geolocation){status.textContent=denied;return;}
     locate.disabled=true;
     navigator.geolocation.getCurrentPosition(pos=>{
       if(!root.isConnected)return;
-      origin=pos.coords;locate.disabled=false;locate.textContent=back;draw(initial);
+      nearbyPosition=origin=pos.coords;locatedAt=Date.now();locate.disabled=false;locate.textContent=back;draw(initial);
     },()=>{locate.disabled=false;status.textContent=denied;},{timeout:9000,maximumAge:60000});
   },'locate');
-  const side=el('div','map-side'); side.append(picker,locate,status,panel); root.append(board,side);
+  const side=el('div','map-side'); const fold=button('',()=>{panel.hidden=!panel.hidden;syncFold();},'fold-list');
+  function syncFold(){
+    fold.setAttribute('aria-expanded',String(!panel.hidden));
+    fold.textContent=messages[locale].list+(panel.hidden?' ＋':' −');
+  }
+  syncFold();
+  side.append(picker,locate,status,radius,fold,panel); root.append(board,side);
   function draw(area:string) {
+    radius.hidden=!origin;
+    locate.textContent=origin?back:near;
+    groups.clear();
+    const within=origin&&nearbyRadius?events.filter(e=>distance(origin!,e)<=nearbyRadius):events;
+    for(const e of within){
+      if(!groups.has(e.district))groups.set(e.district,[]);
+      groups.get(e.district)!.push(e);
+    }
+    overview.textContent=c.choose+' · '+within.length;
+    for(const opt of Array.from(picker.options))if(opt.value){
+      const rows=groups.get(opt.value)||[];
+      opt.textContent=districtName(opt.value,locale)+' · '+rows.length+' / '+messages[locale].free+' '+rows.filter(e=>e.free).length;
+    }
+    keys.replaceChildren(el('summary','',messages[locale].district+' · '+groups.size));
+    for(const [k,items] of groups)if(k)keys.append(button(districtName(k,locale)+' · '+items.length,()=>select(k)));
     picker.value=area; panel.replaceChildren(); map.replaceChildren();
-    const items=groups.get(area) && area ? groups.get(area)! : events;
+    const items=area?(groups.get(area)||[]):within;
     const focus=boundaries[area];
     const locations=items.map(point).filter(p=>p!==undefined);
     const span=focus ? Math.max(185,...locations.map(p=>Math.max(Math.abs(p.x-focus.x),Math.abs(p.y-focus.y))*2+45)) : 700;
@@ -124,10 +138,16 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
       g.addEventListener('focus',show);g.addEventListener('pointerenter',show);
       g.addEventListener('click',action);
       g.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();action();}});
+      if(!focus){
+        const caption=svg('text',{y:20,class:'region-label'});
+        caption.textContent=name.split(' · ')[0]!.replace(/-gu$/i,'');
+        g.append(caption);
+      }
       map.append(g);
     }
     function rows(list:CultureEvent[]) {
-      panel.replaceChildren();
+      panel.replaceChildren();panel.hidden=false;syncFold();
+      if(!list.length)panel.append(el('p','muted',messages[locale].empty));
       if(list!==items) panel.append(button('← '+districtName(area,locale)+' · '+items.length,()=>rows(items)));
       const sorted=origin?[...list].sort((a,b)=>distance(origin!,a)-distance(origin!,b)):list;
       let offset=0;
@@ -138,8 +158,13 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
         const row=button('',()=>open(e),'map-event');
         const title=el('strong','',displayEvent(e,translations.get(e.id)).title);
         title.lang=translations.get(e.id)?.title ? locale : 'ko';
-        row.append(el('small','',[districtName(e.district,locale),displayEvent(e,translations.get(e.id)).place,e.start,point(e)?'':c.noPin].filter(Boolean).join(' · ')),title);
+        row.append(el('small','',[districtName(e.district,locale),displayEvent(e,translations.get(e.id)).place,[...new Set([e.start,e.end])].map(d=>formatEventDate(d,locale)).join(' – '),point(e)?'':c.noPin].filter(Boolean).join(' · ')),title);
         if(origin && Number.isFinite(distance(origin,e)))row.prepend(el('strong','distance',distance(origin,e).toLocaleString(locale,{maximumFractionDigits:2})+' km'));
+        const src=safeUrl(e.image,true);
+        if(src){
+          const thumbnail=el('img','map-thumb');thumbnail.alt='';thumbnail.loading='lazy';thumbnail.referrerPolicy='no-referrer';
+          thumbnail.onerror=()=>thumbnail.remove();thumbnail.src=src;row.prepend(thumbnail);
+        }
         const card=el('div','venue-card');
         const fav=button(saved.has(e.id)?'♥':'♡',()=>bookmark(e,fav));
         fav.dataset.event=slug(e);
@@ -158,6 +183,9 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
     rows(items);
     if(!focus) {
       info.textContent=c.hint;
+      const legend=el('span','map-legend');
+      for(const label of ['0','1–11','12+'])legend.append(el('span','',label));
+      info.append(legend);
       for(const [key,b] of Object.entries(boundaries)) {
         const n=groups.get(key)?.length;
         if(n) marker(b.x,b.y,String(n),districtName(key,locale)+' · '+n,()=>select(key));

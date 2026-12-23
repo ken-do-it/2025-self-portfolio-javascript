@@ -578,7 +578,7 @@ body { background:inherit; color:inherit }
  .dock [aria-current]{background:#164c43;color:white;border-radius:12px}
  .feedback{bottom:90px}
 }
-.query-clear{font-size:13px;color:var(--muted);padding:6px;border:0;text-decoration:underline}\n
+.query-clear{font-size:13px;color:var(--muted);padding:6px;border:0;text-decoration:underline}
 .map-frame{overflow:auto;max-height:56vh;overscroll-behavior:contain}
 .map-frame svg{max-height:none;margin:0;width:100%}
 .map-frame.large svg{width:200%}
