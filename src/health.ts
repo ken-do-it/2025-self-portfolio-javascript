@@ -10,7 +10,7 @@ export function showHealth(footer:HTMLElement,locale:Locale,current:CultureEvent
   if(locale!=='ko' && current.length){
     const byField=el('details','field-coverage');
     byField.append(el('summary','', {en:'Translation by field',ja:'項目別の翻訳',es:'Traducción por campo'}[locale]));
-    for(const [field,title] of [['title',{en:'Title',ja:'タイトル',es:'Título'}[locale]],['place',t().place],['time',x().time],['description',x().description]] as const){
+    for(const [field,title] of [['title',{en:'Title',ja:'タイトル',es:'Título'}[locale]],['place',t().place],['time',x().time],['description',x().description],['fee',t().fee],['audience',t().audience]] as const){
       const rows=current.filter(e=>e[field]);
       const n=rows.filter(e=>!/[가-힣]/.test(e[field]!)||translations.get(e.id)?.[field]).length;
       const progress=el('progress');progress.max=Math.max(1,rows.length);progress.value=n;
@@ -51,6 +51,8 @@ export function showHealth(footer:HTMLElement,locale:Locale,current:CultureEvent
       panel.append(list);
     }
     if(stale||offline)panel.append(el('p','',offline?x().offline:x().stale));
+    const absent=current.filter(e=>!e.description).length;
+    panel.append(el('p','',{ko:'원문 설명 없음',en:'No source description',ja:'原文の説明なし',es:'Sin descripción original'}[locale]+' · '+absent));
     if(partial)panel.append(el('p','',partialLabel));
     footer.append(panel);
   }

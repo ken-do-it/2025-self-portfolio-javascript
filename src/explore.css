@@ -466,3 +466,42 @@ body:has(.map-expanded){overflow:hidden}
 .manage-venues summary,.manage-venues button,.venue-near{min-height:44px;padding:10px;overflow-wrap:anywhere}
 .venue-group{flex-wrap:wrap}
 @media(max-width:760px){.map-expanded .map-side{padding:10px;border-radius:16px;background:var(--surface);box-shadow:0 -6px 24px #10281a14}}
+
+#results[data-section="0"]>:is(.profile,.itinerary),
+#results[data-section="1"]>:not(.personal-nav,.itinerary,.notice),
+#results[data-section="2"]>:not(.personal-nav,.profile,.notice){display:none}
+.personal-nav button[aria-pressed=true]{background:#154d41;color:white}
+.saved-tools summary{padding:12px 0;min-height:44px}
+.saved-tools .section-bar{position:static}
+.discover:has(#results[data-section="1"],#results[data-section="2"]) .saved-tools{display:none}
+
+.event-card{--genre:#286556}
+.event-card.performance{--genre:#734365}
+.event-card.festival{--genre:#855114}
+.event-card .badges .badge:first-child{background:var(--genre);color:white;font-weight:650;border-radius:5px}
+.poster:not(.loaded) .poster-art{background:repeating-linear-gradient(45deg,#ffffff10 0 1px,transparent 1px 16px),repeating-linear-gradient(-45deg,#ffffff14 0 1px,transparent 1px 16px),var(--genre);color:#fff}
+.event-card .poster{box-shadow:inset 0 0 0 1px #64776a22}
+.event-card .dates{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+.dark .event-card .poster{background:#243630}
+.personal-nav button,.card-controls button,.compare-dialog button{border-radius:12px;min-height:44px}
+@media(prefers-reduced-motion:no-preference){
+ .compare-dialog[open],.detail-dialog[open]{animation:arrive .16s ease-out}
+ @keyframes arrive{from{opacity:.45;transform:translateY(5px)}}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+.stay-filter{display:block;max-width:100%;width:min(100%,360px);min-height:44px;margin-block:8px;font-size:16px}
+
+.compare-index{display:none}
+.compare-table td.best-price{box-shadow:inset 4px 0 #419874;font-weight:bold}
+.compare-columns button{margin:4px}
+@media(max-width:760px){
+ .compare-table,.compare-table tbody,.compare-table tr,.compare-table :is(th,td){display:block;width:100%;min-width:0}
+ .compare-table tr:first-child{display:none}
+ .compare-index{display:block;font-size:13px;margin-bottom:6px}
+ .compare-table th{background:var(--ink);color:var(--surface)}
+}
+
+.course-field{display:grid;gap:5px;font-size:13px;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.course-field :is(input,select){width:100%;min-width:0;min-height:44px;font-size:16px}
+.course-out:has(.course-card:nth-child(2)){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px}

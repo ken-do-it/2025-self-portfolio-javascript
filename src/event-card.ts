@@ -12,7 +12,7 @@ import { safeUrl, seoulToday } from './events.ts';
 import { displayEvent, translationCopy } from './translations.ts';
 import { formatEventDate } from './format.ts';
 export function eventCard(e: CultureEvent, locale: Locale, translations: TranslationMap, saved: Set<string>,
-  bookmark: (e: CultureEvent, b: HTMLButtonElement) => void, showDetail: (e: CultureEvent) => void,selected=seoulToday(),visited=false,after=0,until=e.end) {
+  bookmark: (e: CultureEvent, b: HTMLButtonElement) => void, showDetail: (e: CultureEvent) => void,selected=seoulToday(),visited=false,after=0,until=e.end,stay=60) {
   const t = () => messages[locale], formatted = (key:string) => formatEventDate(key, locale);
   const shortDate=(value:string)=>formatEventDate(value,locale,{month:'short',day:'numeric'});
   const sameYear=e.start.slice(0,4)===e.end.slice(0,4)&&e.start.slice(0,4)===seoulToday().slice(0,4);
@@ -52,7 +52,7 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   title.replaceChildren(link);
   if(visited)badges.append(el('span','badge',{ko:'방문 완료',en:'Visited',ja:'訪問済み',es:'Visitado'}[locale]));
   if(badges.children.length>3){const detail=Array.from(badges.children).slice(3);for(const node of detail)node.remove();venue.after(el('small','card-notes',detail.map(n=>n.textContent).join(' · ')));}
-  const visit=selected&&suggest(e,selected,[],undefined,undefined,after,60,until);
+  const visit=selected&&suggest(e,selected,[],undefined,undefined,after,stay,until);
   if(visit){
     const label={ko:'방문 계획',en:'Plan visit',ja:'訪問予定',es:'Planificar'}[locale];
     const planButton=button(label+' · '+visit.date.slice(5)+' '+visit.time,()=>{
@@ -61,7 +61,7 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
       picker?.focus();picker?.scrollIntoView({block:'center'});
     },'card-plan');
     planButton.addEventListener('refresh-time',()=>{
-      const next=suggest(e,selected,[],undefined,undefined,after,60,until);
+      const next=suggest(e,selected,[],undefined,undefined,after,stay,until);
       if(!next)planButton.remove();
       else planButton.textContent=label+' · '+next.date.slice(5)+' '+next.time;
     });

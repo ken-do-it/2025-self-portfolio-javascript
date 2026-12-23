@@ -22,7 +22,7 @@ export {point,cluster} from './geometry.ts';
 let locatedAt=0,expiry=0;
 let nearbyPosition:GeolocationCoordinates|undefined,nearbyRadius=0;
 const zoomMemory=new Map<string,{level:number;x:number;y:number}>();
-let restoreExpanded=false;
+let restoreExpanded=false,venueOrigin='';
 export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Locale,translations:TranslationMap,initial:string,open:(e:CultureEvent)=>void,
   pick:(key:string)=>void,saved:Set<string>,bookmark:(e:CultureEvent,b:HTMLButtonElement)=>void,planFrom:(area:string)=>void) {
   const c=discovery[locale], root=el('section','event-map');
@@ -77,7 +77,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
     const btn=button('',()=>{
       if(places.has(key))places.delete(key);
       else if(places.size<100)places.add(key);else return;
-      write('hiken:venues',[...places]);paint();refreshPlaces();
+      if(!write('hiken:venues',[...places])){if(places.has(key))places.delete(key);else places.add(key);alert(messages[locale].storage);return;}paint();refreshPlaces();
       if(only.checked)draw(initial);
     },'venue-star');
     function paint(){
@@ -93,22 +93,24 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
     expand.textContent=expanded?exitText:fullText;
     expand.setAttribute('aria-pressed',String(expanded));
   },'map-expand');
-  const select=(key:string)=>{restoreExpanded=root.classList.contains('map-expanded');pick(key);};
+  const select=(key:string)=>{remember();restoreExpanded=root.classList.contains('map-expanded');pick(key);};
   if(restoreExpanded){restoreExpanded=false;expand.click();requestAnimationFrame(()=>expand.focus());}
   root.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&root.classList.contains('map-expanded')){expand.click();expand.focus();}});
   const summary=el('div','area-summary');
   board.append(expand,summary);
   board.append(info,zoom,frame,keys,credit);
-  let center:CultureEvent|undefined;
+  let center=venueOrigin?events.find(e=>e.id===venueOrigin):undefined;
   let origin:Pick<GeolocationCoordinates,'latitude'|'longitude'>|undefined=nearbyPosition && Date.now()-locatedAt<600000?nearbyPosition:undefined;
   function scheduleExpiry(){
     clearTimeout(expiry);
     expiry=window.setTimeout(()=>{
-      center=undefined;origin=nearbyPosition=undefined;nearbyRadius=0;radius.value='0';
+      venueOrigin='';center=undefined;origin=nearbyPosition=undefined;nearbyRadius=0;radius.value='0';
       if(root.isConnected)draw(initial);
     },Math.max(0,locatedAt+600000-Date.now()));
   }
-  if(origin)scheduleExpiry();else{nearbyPosition=undefined;nearbyRadius=0;}
+  if(center?.latitude!==undefined&&center.longitude!==undefined){
+    origin={latitude:center.latitude,longitude:center.longitude};
+  }else if(origin)scheduleExpiry();else{venueOrigin='';nearbyPosition=undefined;nearbyRadius=0;}
   const radius=el('select','radius');
   radius.setAttribute('aria-label',{ko:'직선거리 반경',en:'Radius',ja:'半径',es:'Radio'}[locale]);
   radius.append(new Option(messages[locale].all,'0'));
@@ -125,12 +127,12 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   const status=el('small');status.setAttribute('role','status');
   const locate=button(near,()=>{
     status.textContent='';
-    if(origin){center=undefined;nearbyPosition=origin=undefined;nearbyRadius=0;radius.value='0';locate.textContent=near;draw(initial);return;}
+    if(origin){venueOrigin='';center=undefined;nearbyPosition=origin=undefined;nearbyRadius=0;radius.value='0';locate.textContent=near;draw(initial);return;}
     if(!navigator.geolocation){status.textContent=denied;return;}
     locate.disabled=true;
     navigator.geolocation.getCurrentPosition(pos=>{
       if(!root.isConnected)return;
-      nearbyPosition=origin=pos.coords;locatedAt=Date.now();scheduleExpiry();locate.disabled=false;locate.textContent=back;draw(initial);
+      venueOrigin='';center=undefined;nearbyPosition=origin=pos.coords;locatedAt=Date.now();scheduleExpiry();locate.disabled=false;locate.textContent=back;draw(initial);
     },()=>{locate.disabled=false;status.textContent=denied;},{timeout:9000,maximumAge:60000});
   },'locate');
   const side=el('div','map-side'); const fold=button('',()=>{panel.hidden=!panel.hidden;syncFold();},'fold-list');
@@ -148,7 +150,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
       const venue=place&&events.find(e=>e.place.trim()===place&&e.district===area);
       const name=venue?displayEvent(venue,translations.get(venue.id)).place:place||districtName(area!,locale);
       manage.append(button('× '+name,()=>{
-        places.delete(key);write('hiken:venues',[...places]);refreshPlaces();draw(initial);
+        if(!write('hiken:venues',[...places].filter(id=>id!==key))){alert(messages[locale].storage);return;}places.delete(key);refreshPlaces();draw(initial);
       }));
     }
   }
@@ -157,10 +159,15 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   side.append(label,manage,picker,locate,status,radius,fold,panel); root.append(board,side);
   function draw(area:string) {
     if(center)status.textContent='◎ '+displayEvent(center,translations.get(center.id)).place;
+    else if(origin)status.textContent=near;
     radius.hidden=!origin;
     locate.textContent=origin?back:near;
     groups.clear();
     const scope=only.checked?events.filter(e=>places.has(e.district)||places.has(e.district+'|'+e.place.trim())):events;
+    if(origin)for(const opt of Array.from(radius.options).slice(1)){
+      const n=Number(opt.value);
+      opt.textContent=n+' km · '+scope.filter(e=>(!area||area===e.district)&&distance(origin!,e)<=n).length;
+    }
     const within=origin&&nearbyRadius?scope.filter(e=>distance(origin!,e)<=nearbyRadius):scope;
     for(const e of within){
       if(!groups.has(e.district))groups.set(e.district,[]);
@@ -266,7 +273,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
           if(e.latitude!==undefined&&e.longitude!==undefined){
             const around={ko:'이 장소 주변',en:'Near this venue',ja:'会場周辺',es:'Cerca del recinto'}[locale];
             head.append(button('◎ '+around,()=>{
-              clearTimeout(expiry);nearbyPosition=undefined;center=e;
+              clearTimeout(expiry);nearbyPosition=undefined;center=e;venueOrigin=e.id;
               origin={latitude:e.latitude!,longitude:e.longitude!};
               nearbyRadius=1;radius.value='1';draw(area);radius.focus();
             },'venue-near'));

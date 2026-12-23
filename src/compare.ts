@@ -2,7 +2,11 @@ import type {CultureEvent} from './events.ts';
 import {el,button} from './dom.ts';
 import {messages,type Locale} from './i18n.ts';
 import {displayEvent,type TranslationMap} from './translations.ts';
-import {feeText} from './pricing.ts';
+import {seoulToday} from './events.ts';
+import {suggest} from './visits.ts';
+import {overlaps} from './visits.ts';
+import {slug} from './share.ts';
+import {admission,feeText} from './pricing.ts';
 import {reservation} from './hours.ts';
 import {districtName} from './districts.ts';
 import {read,write} from './preferences.ts';
@@ -24,6 +28,7 @@ export function compare(host:HTMLElement,grid:HTMLElement,rows:CultureEvent[],ev
    });
  }
  function show(){
+   if(document.querySelector('.compare-dialog'))return;
    const modal=el('dialog','compare-dialog');
    modal.setAttribute('aria-label',label);
    const columns=el('div','compare-columns');
@@ -33,10 +38,16 @@ export function compare(host:HTMLElement,grid:HTMLElement,rows:CultureEvent[],ev
    head.append(el('h2','',label),close);
    const table=el('table','compare-table'),details=el('details');
    details.append(el('summary','',label+' · '+messages[lang].fee+' / '+messages[lang].period),table);
-   modal.append(head,pager,columns,details,all);
+   const share={ko:'비교 링크',en:'Share comparison',ja:'比較リンク',es:'Compartir comparación'}[lang];
+   const shareButton=button(share,()=>prompt(share,location.origin+'/?view=list&lang='+lang+'#compare='+[...selected].map(id=>slug(events.find(row=>row.id===id)!)).join(',')),'share-compare');
+   const warning=el('p','warning');
+   modal.append(head,pager,columns,warning,details,all,shareButton);
    function pages(){
      const items=[...selected].map(id=>events.find(row=>row.id===id)!);
      table.replaceChildren();
+     const times=items.map(e=>suggest(e,seoulToday(),[]));
+     warning.hidden=!times.some((v,i)=>v&&times.slice(i+1).some(other=>other&&overlaps(v,other)));
+     warning.textContent={ko:'첫 추천 시간 기준 60분 일정이 겹칩니다.',en:'First suggested 60-minute slots overlap.',ja:'最初の候補時間（60分）が重複します。',es:'Coinciden las primeras franjas de 60 min.'}[lang];
      const fields=[messages[lang].fee,messages[lang].period,messages[lang].place,messages[lang].audience];
      const summary=items.map(e=>{
        const data=displayEvent(e,tr.get(e.id));
@@ -44,10 +55,16 @@ export function compare(host:HTMLElement,grid:HTMLElement,rows:CultureEvent[],ev
      });
      const top=table.insertRow();
      for(const name of [label,...items.map(e=>displayEvent(e,tr.get(e.id)).title)])top.append(el('th','',name));
+     const prices=items.map(e=>{const p=admission(e);return p&&!p.extra?p.max:Infinity;});
      fields.forEach((field,i)=>{
        const row=table.insertRow(),values=summary.map(s=>s[i]!);
        row.append(el('th','',field));
-       for(const value of values)row.append(el('td',new Set(values).size>1?'diff':'',value));
+       values.forEach((value,j)=>{
+         const cell=el('td',new Set(values).size>1?'diff':'',value);
+         cell.prepend(el('b','compare-index',String(j+1)+' · '+displayEvent(items[j]!,tr.get(items[j]!.id)).title));
+         if(i===0&&Number.isFinite(prices[j])&&prices[j]===Math.min(...prices)&&new Set(prices).size>1)cell.classList.add('best-price');
+         row.append(cell);
+       });
      });
      pager.replaceChildren(...Array.from(columns.children,(_,i)=>button(String(i+1)+' / '+selected.size,()=>{
        columns.scrollLeft=i*(columns.clientWidth+10);
@@ -61,10 +78,18 @@ export function compare(host:HTMLElement,grid:HTMLElement,rows:CultureEvent[],ev
      const data=displayEvent(e,tr.get(e.id));
      const card=el('section');
      card.append(el('h3','',data.title),el('strong','',feeText(e,lang)));
+     const days=(Date.parse(e.end)-Date.parse(seoulToday()))/86400000;
+     if(days>=0&&days<=7)card.append(el('b','badge end-badge',' D−'+days));
      for(const value of [districtName(e.district,lang),data.place,e.start===e.end?e.start:e.start+' – '+e.end,data.time||messages[lang].unknown,reservation(e,lang),data.audience])if(value)card.append(el('p','',value));
      card.append(button(messages[lang].detail,()=>{modal.close();open(e);}),button('− '+label,()=>{
        selected.delete(id);card.remove();update();pages();if(!selected.size)modal.close();
      }));
+     if(selected.size>1)card.append(button('↑ 1',()=>{
+       const ids=[id,...[...selected].filter(v=>v!==id)];
+       selected.clear();ids.forEach(v=>selected.add(v));
+       columns.prepend(card);columns.scrollLeft=0;update();pages();
+     },'compare-first'));
+     card.querySelector('.compare-first')?.setAttribute('aria-label',{ko:'맨 앞으로',en:'Move first',ja:'先頭へ',es:'Mover al inicio'}[lang]);
      columns.append(card);
    }
    modal.onclose=()=>modal.remove();document.body.append(modal);modal.showModal();pages();
@@ -80,4 +105,12 @@ export function compare(host:HTMLElement,grid:HTMLElement,rows:CultureEvent[],ev
    body.append(btn);
  });
  update(false);
+ const match=location.hash.match(/^#compare=([a-f0-9]{16}(?:,[a-f0-9]{16}){0,2})$/);
+ if(match){
+   const ids=match[1]!.split(',').map(key=>events.find(e=>slug(e)===key)?.id).filter((v):v is string=>!!v);
+   history.replaceState(history.state,'',location.pathname+location.search);
+   if(ids.length&&(!selected.size||confirm(label+' · '+ids.length+'?'))){
+     selected.clear();ids.forEach(id=>selected.add(id));update();show();
+   }
+ }
 }

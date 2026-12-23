@@ -12,7 +12,7 @@ export function parseState(search:string):State{
   const district=[...districts].find(([k,d])=>k===name||d.es.toLowerCase()===name)?.[0]||'';
   const category=p.get('category'),view=p.get('view'),sort=p.get('sort');
   const day=dateKey(p.get('month')+'-01')||date||seoulToday();
-  return {filters:{areas:(p.get('areas')||'').split(',').filter(a=>districts.has(a)).slice(0,25),
+  return {filters:{stay:[30,60,90].includes(Number(p.get('stay')))?Number(p.get('stay')):undefined,areas:(p.get('areas')||'').split(',').filter(a=>districts.has(a)).slice(0,25),
     paid:p.get('paid')==='1'&&p.get('free')!=='1',open:p.get('open')==='1',walk:p.get('walk')==='1',translated:p.get('translated')==='1',query:(p.get('q')||'').slice(0,120),district,date,until:date && until>=date?until:'',
     free:p.get('free')==='1',saved:p.get('saved')==='1',ongoing:false,
     category:category==='exhibition'||category==='performance'||category==='festival'?category:'all'},
@@ -22,7 +22,7 @@ export function parseState(search:string):State{
 }
 export function searchPath({filters:f,view,sort,page,month,showEnded}:State,lang:Locale){
   const params=new URLSearchParams({lang});
-  const values={areas:f.areas?.join(','),paid:f.paid&&'1',open:f.open&&'1',walk:f.walk&&'1',translated:f.translated&&lang!=='ko'&&'1',q:f.query,district:districts.get(f.district)?.es.toLowerCase(),free:f.free&&'1',
+  const values={stay:f.stay&&String(f.stay),areas:f.areas?.join(','),paid:f.paid&&'1',open:f.open&&'1',walk:f.walk&&'1',translated:f.translated&&lang!=='ko'&&'1',q:f.query,district:districts.get(f.district)?.es.toLowerCase(),free:f.free&&'1',
     date:f.date,until:f.until,category:f.category!=='all'&&f.category,view:view!=='list'&&view,
     saved:f.saved&&'1',ended:f.saved&&showEnded&&'1',sort:sort!=='ending'&&sort,
     page:page>1&&String(page),month:view==='calendar'&&month.toISOString().slice(0,7)};

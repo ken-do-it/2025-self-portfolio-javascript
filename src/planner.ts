@@ -52,11 +52,11 @@ export function plan(events:CultureEvent[],date:string,start:number,budget:numbe
  }
  return result;
 }
-export function alternatives(events:CultureEvent[],date:string,start:number,budget:number,existing:Visit[],duration:number,buffer:number,area:string,pause:boolean,pref?:Preference){
+export function alternatives(events:CultureEvent[],date:string,start:number,budget:number,existing:Visit[],duration:number,buffer:number,area:string,pause:boolean|number,pref?:Preference){
  const byId=new Map(events.map(e=>[slug(e),e]));
  const options:{rows:Visit[];size:number;km:number;score:number}[]=[];const seen=new Set<string>();
  for(let i=0;i<Math.min(events.length,48);i++){
-   const rows=plan(events,date,start,budget,existing,duration,buffer,area,i,pause?45:0,pref);
+   const rows=plan(events,date,start,budget,existing,duration,buffer,area,i,pause===true?45:Number(pause),pref);
    if(!rows.length)break;
    const ids=rows.map(v=>v.id).sort().join(',');
    if(seen.has(ids))continue;
@@ -64,7 +64,7 @@ export function alternatives(events:CultureEvent[],date:string,start:number,budg
    const km=rows.slice(1).reduce((total,row,j)=>total+distance(byId.get(rows[j]!.id)!,byId.get(row.id)!),0);
    const size=rows.length;
    if(pause&&size>1){
-     const rest={id:pauseID,date,time:clock(minutes(rows[0]!.time)+duration),duration:45};
+     const rest={id:pauseID,date,time:clock(minutes(rows[0]!.time)+duration),duration:pause===true?45:Number(pause)};
      if(existing.some(v=>overlaps(v,rest)))continue;
      rows.splice(1,0,rest);
    }

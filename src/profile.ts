@@ -15,7 +15,7 @@ const copy={
  ja:['文化日記','訪問日','評価','ひとこと感想','フォルダ','記録を保存','記録を削除','訪問済み','次の予定','3日以内に終了','全件バックアップ（個人メモを含む）','復元','このブラウザの記録と設定を置き換えますか？','ファイルや空き容量をご確認ください。','このブラウザだけに保存されます。','イベントを選択'],
  es:['Mi diario cultural','Fecha de visita','Puntuación','Reseña personal','Carpeta','Guardar ficha','Borrar ficha','Visitados','Próxima visita','Terminan en 3 días','Copia completa con notas privadas','Restaurar copia','¿Reemplazar los datos y ajustes de este navegador?','Revisa el archivo o el espacio disponible.','Solo en este navegador.','Elegir evento']
 } as const;
-import {drafts,parseDrafts,entries,parseBackup,mergeRecords,backup,restore,type Entry} from './journal.ts';
+import {drafts,parseDrafts,entries,parseBackup,comparisonUnion,mergeRecords,backup,restore,type Entry} from './journal.ts';
 export {entries,parseBackup} from './journal.ts';
 import {conflictText} from './journal.ts';
 export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:TranslationMap,open:(e:CultureEvent)=>void){
@@ -174,25 +174,47 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    for(const [input,label] of [[includeDrafts,include],[mode,merge],[prior,pre]] as const){const line=el('label');line.append(input,label);tools.append(line);}
    const file=el('input');file.type='file';file.hidden=true;file.accept='.json';
    file.onchange=async()=>{
-     const item=file.files?.[0];if(!item)return;
+     const item=file.files?.[0];file.value='';if(!item)return;
      try{
        if(item.size>6000000)throw Error();
        const raw=JSON.parse(await item.text());const data=parseBackup(raw),incoming=parseDrafts(raw.drafts);
-       const counts=[total, messages[lang].saved,revision,{ko:'즐겨찾는 장소',en:'Favorite places',ja:'お気に入りの会場',es:'Lugares favoritos'}[lang],include];
-       const sizes=[entries(data.journal).length,(data.saved as string[]|null)?.length||0,entries(data.revisions).length,(data.venues as string[]|null)?.length||0,incoming.length];
-       if(confirm([mode.checked?merge:replace,...counts.map((name,i)=>name+' · '+sizes[i])].join('\n'))){
-         if(prior.checked)download.click();restore(mode.checked?mergeRecords(backup(),data):data,incoming);location.replace('/?saved=1');
+       const before=backup(),ids=comparisonUnion(before,data);
+       let selected:string[]|undefined;
+       if(mode.checked&&ids.length>3){
+         const hint={ko:'비교할 번호를 최대 3개 입력',en:'Choose up to 3 numbers',ja:'比較する番号を3つまで選択',es:'Elige hasta 3 números'}[lang];
+         const names=ids.map((id,i)=>{
+           const e=events.find(e=>e.id===id);
+           return (i+1)+'. '+(e?title(e):id.slice(0,70));
+         });
+         const choice=prompt([hint,...names].join('\n'),'1,2,3');
+         if(choice===null)return;
+         const indices=choice.trim().split(/[,、\s]+/).map(Number);
+         if(indices.length>3||indices.some(i=>!Number.isInteger(i)||i<1||i>ids.length))throw Error();
+         selected=[...new Set(indices.map(i=>ids[i-1]!))];
+       }
+       const counts=[{ko:'일정',en:'Visits',ja:'予定',es:'Visitas'}[lang],total, messages[lang].saved,revision,{ko:'즐겨찾는 장소',en:'Favorite places',ja:'お気に入りの会場',es:'Lugares favoritos'}[lang],include];
+       const sizes=[parseVisits(data.visits).length,entries(data.journal).length,(data.saved as string[]|null)?.length||0,entries(data.revisions).length,(data.venues as string[]|null)?.length||0,incoming.length];
+       const existing=[parseVisits(before.visits).length,entries(before.journal).length,saved.size,entries(before.revisions).length,(before.venues as string[]|null)?.length||0,drafts().length];
+       if(confirm([mode.checked?merge:replace,...counts.map((name,i)=>name+' · '+existing[i]+' / '+sizes[i])].join('\n'))){
+         const next=mode.checked?mergeRecords(before,data,selected):data;
+         if(prior.checked){
+           if(!exportFile())return;
+           if(!confirm({ko:'백업 파일을 저장했나요?',en:'Did you save the backup?',ja:'バックアップを保存しましたか？',es:'¿Guardaste la copia?'}[lang]))return;
+         }
+         restore({...next,locale:lang},incoming);location.replace('/?lang='+lang+'&saved=1');
        }
      }catch{alert(error);}
    };
-   const download=button(exportText,()=>{
+   function exportFile(){
      let optional:Entry[]|undefined;
      try{if(includeDrafts.checked)optional=parseDrafts(drafts());}catch{alert(error);return;}
      const blob=new Blob([JSON.stringify({version:'hiken-2',data:backup(),drafts:optional})],{type:'application/json'});
      if(blob.size>6000000){alert(error);return;}
      const a=el('a');a.href=URL.createObjectURL(blob);
      a.download='hiken-personal-'+today+'.json';a.click();write('hiken:backup-at',Date.now());stamp();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
-   },'full-backup');tools.append(download,file,button(importText,()=>file.click()));
+   return true;
+   }
+   tools.append(button(exportText,exportFile,'full-backup'),file,button(importText,()=>file.click()));
  }
  box.addEventListener('record-visit',ev=>{
     const {id,date}=(ev as CustomEvent).detail;

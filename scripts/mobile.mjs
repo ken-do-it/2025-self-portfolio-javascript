@@ -49,13 +49,13 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         await click('.clear-recent');assert.equal(await p.locator('.pick').count(),0);
         await click(width<=700?'.dock button:last-child':'.nav-links button:last-child');
         await visible('.bookmark[aria-pressed=true]');
-        await click('.profile summary');await first('.journal>select').selectOption({index:1});
+        await click('.personal-nav button:last-child');await first('.journal>select').selectOption({index:1});
         await first('.journal-edit select').selectOption('5');await first('.journal-edit textarea').fill('private-review');
         await click('.profile summary');await click('.profile summary');await click('.resume-draft');
         assert.equal(await first('.journal-edit select').inputValue(),'5');
         assert.equal(await first('.journal-edit textarea').inputValue(),'private-review');
         await click('.journal-edit .primary');await visible('.journal-entry');await fit();await click('.profile summary');
-        await click('.course summary');await first('.route-style').selectOption('mix');await click('.fine-tune summary');await visible('.course-option select');await fit();await click('.course summary');const allowNext=d=>d.accept();p.on('dialog',allowNext);
+        await click('.personal-nav button:nth-child(2)');await click('.course summary');await first('.route-style').selectOption('mix');await click('.fine-tune summary');await visible('.course-option select');await fit();await click('.course summary');const allowNext=d=>d.accept();p.on('dialog',allowNext);
         await click('.add-visit');p.off('dialog',allowNext);await visible('.visit');await fit();
         await click('.add-pause');assert.equal(await p.locator('.visit').count(),2);
         await click('.visit:last-of-type .remove-visit');await click('.route-map summary');await visible('.route-map svg');await fit();
@@ -72,7 +72,7 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         assert.ok(shared.includes('#plan=')&&!shared.includes('private-test'));
         await p.goto(shared,{waitUntil:'domcontentloaded'});await p.reload({waitUntil:'domcontentloaded'});
         await visible('.preview-plan');
-        await p.reload({waitUntil:'domcontentloaded'});await visible('.visit');
+        await p.reload({waitUntil:'domcontentloaded'});await click('.personal-nav button:nth-child(2)');await visible('.visit');
         await click('.remove-visit');assert.equal(await p.locator('.visit').count(),0);
         await click('.undo');await visible('.visit');
         await click(width<=700?'.dock button:nth-child(2)':'.nav-links button:first-child');
@@ -106,11 +106,16 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
             await fit();
           }
           if(process.env.HIKEN_SCREENSHOTS)await p.screenshot({path:'.cache/compare-'+engine.name()+'-'+width+'-'+lang+'.png'});
+          await click('.compare-dialog summary');
+          if(width<=760)assert.ok(await first('.compare-dialog details').evaluate(d=>d.scrollWidth<=d.clientWidth+1),'comparison table width');
           await click('.compare-dialog .close');await click('.compare-strip button:last-child');
         }
         await click(width<=700?'.dock button:nth-child(3)':'.view-toggle button:last-child');
         await visible('.map-board g');await fit();
-        await click('.venue-near');await first('.radius').selectOption('2');await fit();await click('.locate');
+        await click('.venue-near');await first('.radius').selectOption('2');await fit();
+        await click('.map-board g');await visible('.map-hint strong');
+        assert.equal(await first('.radius').inputValue(),'2');
+        await click('.locate');await click('.map-hint button');await visible('.map-board g');
         assert.ok(await p.locator('.venue-card').count()<=20);
         await click('.zoom-in');await visible('.map-frame.large');
         await click('.zoom button:first-of-type');await visible('.map-frame.normal');await click('.zoom-in');await click('.zoom-reset');await visible('.map-frame.normal');

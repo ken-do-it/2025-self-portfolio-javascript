@@ -35,7 +35,7 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
  let snapshot=JSON.stringify(read(key));
  function persistVisits(){
    if(snapshot!==JSON.stringify(read(key))){alert(conflictText[lang]);return false;}
-   write(key,visits);snapshot=JSON.stringify(visits);return true;
+   if(!write(key,visits)){visits=parseVisits(read(key));alert(messages[lang].storage);draw();return false;}snapshot=JSON.stringify(visits);return true;
  }
  const stack=visitHistory(visits);
  const back=button(undo,()=>{visits=stack.undo();persist();},'undo');

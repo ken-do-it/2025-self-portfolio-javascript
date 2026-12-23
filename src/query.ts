@@ -1,3 +1,5 @@
+import {suggest} from './visits.ts';
+import {setting,outing} from './intent.ts';
 import {admission,won} from './pricing.ts';
 import {available,firstDay,status,hours,hoursOn} from './hours.ts';
 import {districts} from './districts.ts';
@@ -73,13 +75,14 @@ function words(input:string){
    .replace(/오늘\s*저녁|tonight|今夜|esta noche/g,' today after18 ')
    .replace(/저녁|evening|夕方|por la noche/g,' after18 ')
    .replace(/아이와\s*갈\s*(?:만한\s*)?곳|with kids|子連レ|con ninos/g,' family ')
-   .replace(/실내|indoor[s]?|屋内|en interiores/g,' indooronly ')
+   .replace(/실내|indoors?(?!only)|屋内|en interiores/g,' indooronly ')
    .replace(/북촌한옥마을|bukchon hanok village|北村韓屋村/g,'북촌')
    .replace(/전싀|전시히|exibitions?|exhibiton|exposicones|exposicioness/g,'exhibition')
    .replace(/공엿|perfromance|espectaclo/g,'performance')
    .replace(/(?:for kids|para familias|子供向ケ|아이랑|아이와|가족끼리)/g,' family ')
-   .replace(/(?:en pareja|デート|데이트|date ideas?|(?:^|\s)date(?=\s|$)|en dias de lluvia)/g,word=>word.includes('lluvia')?' indooronly ':' ')
-   .replace(/(?:갈 만한 곳)/g,' ')
+   .replace(/(?:en pareja|デート|데이트|date ideas?|(?:^|\s)date(?=\s|$)|en dias de lluvia)/g,word=>word.includes('lluvia')?' indooronly ':' coupleonly ')
+   .replace(/친구와|친구랑|with friends|友達ト|con amigos/g,' friendsgroup ')
+   .replace(/(?:갈 만한 곳|갈만한 곳|places to go)/g,' ')
    .replace(/things to do|near me|내 주변|現在地周辺|cerca de mi/g,' ')
    .replace(/(오늘|내일|今日|明日|今週末|週末|無料|有料)(?:ノ)?(?=\S)/g,'$1 ')
    .replace(/(今日|明日|今週末|週末|無料|有料) ノ/g,'$1 ')
@@ -122,13 +125,16 @@ export function queryEvents(events: CultureEvent[], filters: Filters, saved: Rea
   const range=queryRange(key,today);
   const from=[filters.date,range.date].sort().at(-1)!;
   const to=[filters.until||filters.date,range.until].filter(Boolean).sort()[0];
+  const minVisit=afterMinute(key);
   const tests = terms.map(word => {
     if(/^cap\d+$/.test(word))return (e:CultureEvent)=>{
       const p=admission(e);return !!p&&!p.extra&&p.max<=Number(word.slice(3));
     };
-    if(word==='outsideonly')return (e:CultureEvent)=>/야외|실외|광장/.test([e.place,e.description,e.title].join(' '));
+    if(word==='coupleonly')return outing;
+    if(word==='friendsgroup')return (e:CultureEvent)=>outing(e)||e.category==='festival';
+    if(word==='outsideonly')return (e:CultureEvent)=>setting(e)==='outside';
     if(word==='soloonly')return (e:CultureEvent)=>e.category==='exhibition'||/독서|미술관|박물관/.test(e.place+' '+e.title);
-    if(word==='indooronly')return (e:CultureEvent)=>/실내|옥내/.test([e.place,e.description,e.title].join(' '));
+    if(word==='indooronly')return (e:CultureEvent)=>setting(e)==='inside';
     if(threshold(word)>=0){
       const min=threshold(word);
       return (e:CultureEvent)=>{
@@ -154,6 +160,7 @@ export function queryEvents(events: CultureEvent[], filters: Filters, saved: Rea
     return (e:CultureEvent)=>searchText(e,translated.get(e.id)).includes(word);
   });
   return events.filter(e => (!from ? includePast || filters.saved || !!firstDay(e,today) : !!firstDay(e,from,to))
+    && (!filters.stay||!!suggest(e,from||today,[],today,undefined,minVisit,filters.stay,to||e.end))
     && (!filters.ongoing || e.start <= today && e.end >= today)
     && (filters.category === 'all' || e.category === filters.category)
     && (!filters.areas?.length || filters.areas.includes(e.district))
@@ -178,5 +185,6 @@ export function visitWindow(f:Filters,today:string){
  return {from,until};
 }
 export function visitDay(e:CultureEvent,f:Filters,today:string,{from,until}=visitWindow(f,today),min=afterMinute(f.query)){
+ if(f.stay)return suggest(e,from,[],today,undefined,min,f.stay,until||e.end)?.date||'';
  return min?matchingDay(e,from,until,min):firstDay(e,from,until);
 }

@@ -5,7 +5,7 @@ import {read,write,storageFailed} from './preferences.ts';
 import {el,button} from './dom.ts';
 import {messages,type Locale} from './i18n.ts';
 import type {CultureEvent} from './events.ts';
-export function attachPlan(dialog:HTMLDialogElement,event:CultureEvent,date:string,locale:Locale,onChange:()=>void,after=0,until=event.end){
+export function attachPlan(dialog:HTMLDialogElement,event:CultureEvent,date:string,locale:Locale,onChange:()=>void,after=0,until=event.end,preferredLength=60){
   if(date){
     const [add,done,limit,check]={
       ko:['일정 추가','일정에 추가됨','일정 30개까지 가능','시간 확인'],
@@ -17,7 +17,7 @@ export function attachPlan(dialog:HTMLDialogElement,event:CultureEvent,date:stri
     const panel=el('div','visit-picker'),day=el('input'),time=el('input'),sessions=el('select'),message=el('small');
     const url=new URL(location.href);
     const length=el('select','stay-length');
-    const initial=visitLength(url.searchParams.get('duration'));
+    const initial=visitLength(url.searchParams.get('duration')||String(preferredLength));
     for(const n of [...new Set([15,30,45,60,90,120,initial])].sort((a,b)=>a-b))length.append(new Option(n+({ko:'분',ja:'分',en:' min',es:' min'}[locale]),String(n)));
     length.setAttribute('aria-label',{ko:'관람 예정 시간',ja:'滞在時間',en:'Visit length',es:'Duración'}[locale]);
     length.value=String(initial);

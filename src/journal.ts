@@ -73,7 +73,12 @@ export function restore(data:Record<string,unknown>,incoming:Entry[]=[]){
  }catch{for(const name of added)localStorage.removeItem(name);apply(before);throw Error();}
 }
 
-export function mergeRecords(before:Record<string,unknown>,incoming:Record<string,unknown>){
+export function comparisonUnion(before:Record<string,unknown>,incoming:Record<string,unknown>){
+ return [...new Set([...(before.compare as string[]||[]),...(incoming.compare as string[]||[])])];
+}
+export function mergeRecords(before:Record<string,unknown>,incoming:Record<string,unknown>,chosen?:string[]){
+ const combined=comparisonUnion(before,incoming);
+ if(chosen?.some(id=>!combined.includes(id)))throw Error();
  const journal=entries(before.journal),visits=parseVisits(before.visits);
  const saved=[...new Set([...(before.saved as string[]||[]),...(incoming.saved as string[]||[])])];
  for(const row of entries(incoming.journal))if(!journal.some(a=>a.uid===row.uid))journal.push(row);
@@ -81,7 +86,7 @@ export function mergeRecords(before:Record<string,unknown>,incoming:Record<strin
  const union=(key:string)=>[...new Set([...(before[key] as string[]||[]),...(incoming[key] as string[]||[])])];
  const revisions=entries(before.revisions);
  for(const row of entries(incoming.revisions))if(!revisions.some(a=>a.uid===row.uid))revisions.push(row);
- return parseBackup({version:'hiken-1',data:{...before,journal,visits,saved,venues:union('venues'),compare:union('compare'),revisions}});
+ return parseBackup({version:'hiken-1',data:{...before,journal,visits,saved,venues:union('venues'),compare:chosen||combined.slice(0,3),revisions}});
 }
 
 export const conflictText={ko:'다른 탭에서 변경됐습니다. 새로고침해 주세요.',en:'Changed in another tab. Reload first.',ja:'別タブで変更されました。再読み込みしてください。',es:'Cambios en otra pestaña. Vuelve a cargar.'};

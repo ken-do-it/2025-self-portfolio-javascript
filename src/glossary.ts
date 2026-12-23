@@ -8,6 +8,18 @@ const terms:Record<string,[string,string,string]>={
   '서울시립 북서울미술관':['Buk-Seoul Museum of Art','ソウル市立北ソウル美術館','Museo de Arte del Norte de Seúl'],
   '초등학생 이상':['Elementary school age and up','小学生以上','Desde primaria'],
   '사전예약 필수':['Advance booking required','事前予約必須','Reserva previa obligatoria'],
+  '마포아트센터 아트홀맥':['Mapo Art Center · Art Hall MAC','麻浦アートセンター・アートホールMAC','Centro de Arte de Mapo · Sala MAC'],
+  '세종문화회관 세종대극장':['Sejong Center · Grand Theater','世宗文化会館・世宗大劇場','Centro Sejong · Gran Teatro'],
+  '롯데콘서트홀':['Lotte Concert Hall','ロッテコンサートホール','Sala de Conciertos Lotte'],
+  '국립고궁박물관 2층 기획전시실Ⅱ':['National Palace Museum of Korea · Special Exhibition Hall II, 2F','国立古宮博物館 2階 企画展示室Ⅱ','Museo Nacional del Palacio de Corea · Sala temporal II, planta 2'],
+  '세종체임버홀':['Sejong Chamber Hall','世宗チェンバーホール','Sala de Cámara Sejong'],
+  '서울로봇인공지능과학관 기획전시실 4F':['Seoul Robot & AI Museum · Special Exhibition Hall, 4F','ソウルロボット人工知能科学館 4階 企画展示室','Museo de Robótica e IA de Seúl · Sala temporal, planta 4'],
+  '시민 누구나':['All residents','市民の皆様','Toda la ciudadanía'],
+  '성인':['Adults','成人','Adultos'],
+  '초등학생 이상 관람가':['Elementary school age and up','小学生以上','Desde primaria'],
+  '입장료 별도':['Admission charged separately','入場料別途','Entrada aparte'],
+  '상세정보 참조':['See details','詳細参照','Ver detalles'],
+  '교육별 상이':['Varies by class','講座により異なります','Varía según el curso'],
   '현장 접수':['On-site registration','当日受付','Inscripción presencial'],
   '선착순':['First come, first served','先着順','Por orden de llegada'],
   '관람료 무료':['Free admission','入場無料','Entrada gratuita'],
@@ -43,7 +55,7 @@ const terms:Record<string,[string,string,string]>={
   '예술의전당':['Seoul Arts Center','芸術の殿堂','Centro de Artes de Seúl'],
   '국립중앙박물관':['National Museum of Korea','国立中央博物館','Museo Nacional de Corea']
 };
-export function glossary(text:string,language:TargetLanguage){
+export function glossary(text:string,language:TargetLanguage):string|undefined{
   const normalized=text.trim().replace(/\s+/g,' ').replace(/사전\s*예약/g,'사전예약');
   const i={en:0,ja:1,es:2}[language];
   if(/^프로그램\s*별\s*상이$/.test(normalized))return ['Varies by program','プログラムにより異なります','Varía según el programa'][i];
@@ -64,6 +76,12 @@ export function glossary(text:string,language:TargetLanguage){
   if(seat)return ['All seats ','全席 ','Todas las localidades '][i]!+seat[1]+[' KRW','ウォン',' KRW'][i]!;
   const age=normalized.match(/^만\s*(\d{1,2})세\s*이상$/);
   if(age)return ['Ages '+age[1]+'+',age[1]+'歳以上','A partir de '+age[1]+' años'][i];
+  const per=normalized.match(/^인당\s*(\d{1,3}(?:,\d{3})*|\d+)\s*원$/);
+  if(per)return per[1]+[' KRW per person','ウォン／人',' KRW por persona'][i]!;
+  const hours=schedule.match(/^(\d\d:\d\d)\s*~\s*(\d\d:\d\d)\s*매주 월요일 휴관$/);
+  if(hours)return hours[1]+' – '+hours[2]+' · '+glossary('매주 월요일 휴관',language);
+  const length=schedule.match(/^(\d\d:\d\d)\s*\(소요시간:\s*(\d{1,3})분\)$/);
+  if(length)return length[1]+' · '+length[2]+(language==='ja'?'分':' min');
   const adult=normalized.match(/^성인\s*(\d{1,3}(?:,\d{3})*|\d+)\s*원$/);
   if(adult)return ['Adults ','大人 ','Adultos '][i]!+adult[1]+[' KRW','ウォン',' KRW'][i]!;
   const floor=normalized.match(/^(.+?)\s+([1-9]\d?)층$/);

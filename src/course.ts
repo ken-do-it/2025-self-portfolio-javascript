@@ -1,3 +1,4 @@
+import {setting} from './intent.ts';
 import {costLabel} from './plan-export.ts';
 import {hourLabels} from './hours.ts';
 import {hoursOn,minutes,seoulMinute} from './hours.ts';
@@ -18,7 +19,7 @@ import {clock} from './hours.ts';
 import {affordable,alternatives,onlineOnly,venueKey} from './planner.ts';
 export {alternatives,plan} from './planner.ts';
 const labels={
- ko:['문화 코스 만들기','전체','가족','혼자','데이트','전통문화','번역 완료','실내 명시','코스 제안','일정에 추가','시간','조건에 맞는 시간 정보가 부족합니다.'],
+ ko:['문화 코스 만들기','전체','가족','혼자','데이트','전통문화','번역 완료','실내 추정','코스 제안','일정에 추가','시간','조건에 맞는 시간 정보가 부족합니다.'],
  en:['Plan a route','All','Family','Solo','Date','Tradition','Translated','Indoor','Suggest route','Add to itinerary','hours','No matching time slots.'],
  ja:['コース作成','すべて','家族','ひとり','デート','伝統','翻訳済み','屋内','コース提案','旅程に追加','時間','該当する時間枠がありません。'],
  es:['Crear ruta','Todos','Familia','En solitario','En pareja','Tradición','Traducidos','Interior','Sugerir ruta','Añadir al itinerario','horas','Sin horarios compatibles.']
@@ -56,7 +57,7 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
  const more=el('details','fine-tune'),advancedForm=el('div','choices');
  more.append(el('summary','',advanced),advancedForm);
  const skip=el('input'),pause=el('input');skip.type=pause.type='checkbox';
- for(const [node,title] of [[day,messages[lang].date],[time,'KST'],[area,departure],[topic,c[0]],[budget,c[10]]] as const){
+ for(const [node,title] of [[day,messages[lang].date],[time,'KST'],[area,departure],[topic,{ko:'관심사',en:'Interest',ja:'関心',es:'Interés'}[lang]],[budget,c[10]]] as const){
   node.setAttribute('aria-label',title);node.oninput=()=>out.replaceChildren();(node===area?advancedForm:form).append(node);
  }
  const index=new Map(events.map(e=>[slug(e),e]));
@@ -99,6 +100,18 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
  time.addEventListener('input',()=>period.selectedIndex=0);
  party.onchange=()=>out.replaceChildren();
  form.append(style,toggle,amount,footLabel,period,party);
+ const [endLabel,undo,modeLabel]=({ko:['종료 시각','변경 취소','추천 기준'],en:['Finish by','Undo edit','Sort routes'],ja:['終了時刻','元に戻す','おすすめ条件'],es:['Finalizar antes de','Deshacer','Prioridad']} as const)[lang];
+ const finish=el('input','finish-by');finish.type='time';finish.oninput=()=>out.replaceChildren();
+ const restLength=el('select','rest-length');
+ for(const n of [15,30,45,60,90])option(restLength,String(n),n+' min');
+ restLength.value='45';restLength.onchange=()=>out.replaceChildren();
+ pause.parentElement!.firstChild!.textContent=rest;
+ pause.parentElement!.after(restLength);
+ advancedForm.append(finish);
+ for(const [node,text] of [[day,messages[lang].date],[time,'KST'],[area,departure],[topic,{ko:'관심사',en:'Interest',ja:'関心',es:'Interés'}[lang]],[budget,c[10]],[style,modeLabel],[period,when.split('|')[0]!],[party,people.split('|')[0]!],[amount,money+' (KRW)'],[finish,endLabel],[restLength,rest]] as const){
+   const wrapper=el('label','course-field',text);
+   node.before(wrapper);wrapper.append(node);
+ }
  box.append(el('summary','',c[0]),form,more,el('p','muted',advice),button(c[8],()=>{
    out.replaceChildren();
    if(!day.value||!day.validity.valid||!time.value)return;
@@ -106,7 +119,7 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
    const journal=entries(read('hiken:journal'));
    const visited=new Set(journal.filter(r=>r.date).map(r=>r.id));
    const candidates=events.filter(e=>(!excludePast.checked||!visited.has(slug(e)))&&(!onlySaved.checked||saved.has(e.id))&&(!skip.checked||!hoursOn(e,day.value).booking)&&
-     (id===7?e.free:id===6?/실내/.test(e.description||''):matchesTopic(e,id,tr)));
+     (id===7?e.free:id===6?setting(e)==='inside':matchesTopic(e,id,tr)));
    const mode=style.value==='saved'&&!saved.size?'near':style.value;
    const ratings=new Map(journal.slice().reverse().filter(r=>r.stars).map(r=>[r.id,r.stars]));
    if(style.value!==mode)out.append(el('p','muted',fallback));
@@ -118,11 +131,15 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
    }
    if(!amount.validity.valid){amount.reportValidity();return;}
    const cap=amount.value===''?undefined:Number(amount.value);
-   const plans=alternatives(candidates,day.value,start,Number(budget.value)*60,existing,Number(duration.value),Math.max(Number(buffer.value),style.value==='slow'?60:0),area.value,pause.checked,{mode,saved,ratings,visited,cap,affinity,themes,walk:walk.checked});
+   const span=Math.min(Number(budget.value)*60,(finish.value?minutes(finish.value):1440)-start);
+   if(span<Number(duration.value)){out.textContent=endLabel+' · '+c[11];return;}
+   const plans=alternatives(candidates,day.value,start,span,existing,Number(duration.value),Math.max(Number(buffer.value),style.value==='slow'?60:0),area.value,pause.checked?Number(restLength.value):0,{mode,saved,ratings,visited,cap,affinity,themes,walk:walk.checked});
    if(!plans.length){out.textContent=c[11];return;}
    for(const [i,{rows}] of plans.entries()){
      const panel=el('section','course-card');
      const fixed=new Set<Visit>();
+     const history:string[][]=[];
+     function remember(){history.push(rows.map(row=>row.id));if(history.length>10)history.shift();}
      function paint(){
      panel.replaceChildren();
      const stops=rows.filter(v=>v.id!==pauseID);
@@ -132,7 +149,7 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
      const first=rows[0]!,last=rows.at(-1)!,end=minutes(last.time)+last.duration!;
      const waiting=end-minutes(first.time)-rows.reduce((sum,v)=>sum+v.duration!,0);
      panel.append(el('strong','',(mode===style.value?style.selectedOptions[0]!.text:near)+' · '+first.time+'–'+clock(end)+' · '+(end-minutes(first.time))+' min'));
-     panel.append(el('p','',travel+' '+waiting+' min · '+rest+' '+(rows.length-stops.length)*45+' min'));
+     panel.append(el('p','',travel+' '+waiting+' min · '+rest+' '+(rows.length-stops.length)*Number(restLength.value)+' min'));
      if(chosen.some((e,i)=>i>0&&distance(chosen[i-1]!,e)*15>Number(buffer.value)))panel.append(el('p','warning',warning));
      panel.append(el('h3','',String.fromCharCode(65+i)+' · '+km.toFixed(1)+' km'));
      for(const v of rows){
@@ -143,6 +160,9 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
        if(rows.some(v=>v.date<seoulToday()||v.date===seoulToday()&&minutes(v.time)<seoulMinute())){out.textContent=c[11];return;}
        accept(rows);
      },'primary'));
+     if(history.length)panel.append(button(undo,()=>{
+       const ids=history.pop()!;rows.forEach((v,j)=>v.id=ids[j]!);fixed.clear();paint();
+     },'undo-route'));
      const replace:(()=>void)[]=[];
      for(const [k,v] of stops.entries()){
        const keep=button(v.time+' · '+lock,()=>{if(fixed.has(v))fixed.delete(v);else fixed.add(v);paint();},'lock-stop');
@@ -154,7 +174,7 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
          [order[k-1],order[k]]=[order[k]!,order[k-1]!];
          const ok=(!area.value||order[0]!.district===area.value)&&order.every((event,n)=>
            fits(event,stops[n]!)&&(!n||distance(event,order[n-1]!)<=Math.min(5,walk.checked?Number(buffer.value)/15:5)));
-         if(ok)panel.append(button(v.time+' ↑ '+move,()=>{[prev.id,v.id]=[v.id,prev.id];paint();},'move-stop'));
+         if(ok)panel.append(button(v.time+' ↑ '+move,()=>{remember();[prev.id,v.id]=[v.id,prev.id];paint();},'move-stop'));
        }
        const swapWith=()=>{
        const swaps=candidates.filter(e=>e.latitude!==undefined&&e.longitude!==undefined&&!onlineOnly(e)&&
@@ -165,11 +185,11 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
        if(swapWith()){
          const run=()=>{const item=swapWith();if(item)v.id=slug(item);};
          replace.push(run);
-         panel.append(button(v.time+' · '+swap,()=>{run();paint();},'swap-stop'));
+         panel.append(button(v.time+' · '+swap,()=>{remember();run();paint();},'swap-stop'));
        }
      }
      panel.append(button(share,()=>prompt(share,location.origin+'/?lang='+lang+'&saved=1#plan='+encodeURIComponent(JSON.stringify(rows.map(({id,date,time,duration})=>({id,date,time,duration}))))),'share-course'));
-     if(replace.length)panel.append(button(renew,()=>{replace.forEach(run=>run());paint();},'renew-course'));
+     if(replace.length)panel.append(button(renew,()=>{remember();replace.forEach(run=>run());paint();},'renew-course'));
      }
      paint();out.append(panel);
    }

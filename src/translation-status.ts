@@ -24,6 +24,10 @@ export function translationStatusPanel(locale: Locale) {
     if(run)body.append(el('p','',[last,date(run.finished_at),c.done+' '+run.completed,fail+' '+run.failed,run.limited?limit:''].filter(Boolean).join(' · ')));
     if(data.retrying!==undefined)body.append(el('p','',retry+' · '+data.retrying));
     if (data.stale) body.append(el('p', 'notice', c.stale));
+    if(run&&run.completed>0){
+      const left=data.languages.reduce((n,r)=>n+r.title.total-r.title.done+r.details.total-r.details.done,0);
+      if(left>0)body.append(el('small','muted',{ko:'직전 처리량 기준 예상 잔여 실행 횟수',en:'Estimated runs at last pace',ja:'前回の処理量での残り実行回数',es:'Ejecuciones estimadas al último ritmo'}[locale]+' ≈ '+Math.ceil(left/run.completed)));
+    }
     const grid = el('div', 'translation-status-grid');
     for (const row of data.languages) {
       const item = el('section'); item.append(el('h3', '', { en: 'English', ja: '日本語', es: 'Español' }[row.locale]));

@@ -69,7 +69,7 @@ export function isCultureEvent(value: unknown): value is CultureEvent {
     && (e.time === undefined || typeof e.time === 'string')
     && (e.latitude === undefined && e.longitude === undefined || Object.keys(coordinates(e.latitude, e.longitude)).length === 2);
 }
-export interface Filters { areas?:string[]; paid?:boolean; open?:boolean; walk?:boolean; translated?:boolean; query: string; category: Category; district: string; date: string; until?: string; ongoing: boolean; free: boolean; saved: boolean; }
+export interface Filters { stay?:number; areas?:string[]; paid?:boolean; open?:boolean; walk?:boolean; translated?:boolean; query: string; category: Category; district: string; date: string; until?: string; ongoing: boolean; free: boolean; saved: boolean; }
 export function filterEvents(events: CultureEvent[], filters: Filters, saved: ReadonlySet<string>, today = seoulToday(),
  translated: ReadonlyMap<string, Partial<CultureEvent>> = new Map(),includePast=false){
  return queryEvents(events,filters,saved,today,translated,includePast);
