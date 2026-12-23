@@ -18,7 +18,7 @@ export function recentKeys(value: unknown, latest?: string) {
   const keys = Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && /^[a-f0-9]{16}$/.test(v)) : [];
   return [...new Set(latest ? [latest,...keys] : keys)].slice(0,12);
 }
-export function recommend(events: CultureEvent[], saved: Set<string>, recent: CultureEvent[], today: string, hidden:string[]=[]) {
+export function recommend(events: CultureEvent[], saved: Set<string>, recent: CultureEvent[], today: string, hidden:string[]=[],translated?:TranslationMap) {
   const interests = [...events.filter(e => saved.has(e.id)), ...recent];
   const categories=new Map<string,number>(), areas=new Map<string,number>();
   for(const e of interests){
@@ -30,15 +30,38 @@ export function recommend(events: CultureEvent[], saved: Set<string>, recent: Cu
     e, score: (seen.has(e.id) ? -20 : 0) + Math.min(8,(areas.get(e.district)||0)*4) + Math.min(7,(categories.get(e.category)||0)*3)
       + (e.start <= today ? 3 : 0) + Number(e.free) + Number(!!e.image)
   })).sort((a,b) => b.score-a.score || a.e.end.localeCompare(b.e.end) || a.e.id.localeCompare(b.e.id));
+  if(translated)pool.sort((a,b)=>Number(!!translated.get(b.e.id)?.title)-Number(!!translated.get(a.e.id)?.title));
   const picks: CultureEvent[] = [];
+  const enough=translated && pool.filter(p=>!seen.has(p.e.id)&&translated.get(p.e.id)?.title).length>=4;
   for (const {e} of pool) {
-    if (!seen.has(e.id) && !picks.some(p => p.category === e.category)) picks.push(e);
+    if ((!enough||translated?.get(e.id)?.title) && !seen.has(e.id) && !picks.some(p => p.category === e.category || (e.place && p.place===e.place))) picks.push(e);
+  }
+  for (const {e} of pool) {
+    if(picks.length>=4)break;
+    if((!enough||translated?.get(e.id)?.title)&&!seen.has(e.id)&&!picks.some(p=>p.place===e.place))picks.push(e);
   }
   for (const {e} of pool) {
     if (picks.length >= 4) break;
     if (!picks.includes(e)) picks.push(e);
   }
   return picks;
+}
+const topics={
+ ko:['전체','가족과 함께','혼자 즐기기','데이트','전통문화','외국어 안내','추천에서 제외'],
+ en:['All','Family','Solo','Date night','Tradition','Translated','Exclude from recommendations'],
+ ja:['すべて','家族','ひとり','デート','伝統文化','翻訳あり','おすすめから除外'],
+ es:['Todos','En familia','En solitario','En pareja','Tradición','Traducidos','Excluir de recomendaciones']
+} as const;
+export function matchesTopic(e:CultureEvent,id:number,translations:TranslationMap){
+ const text=[e.title,e.description,e.place,e.audience].join(' ');
+ switch(id){
+  case 1:return /어린이|가족|아동|어린이집|유아/.test(text);
+  case 2:return e.category==='exhibition'||/미술관|박물관/.test(text);
+  case 3:return e.category==='performance'||/야간|저녁|데이트/.test(text);
+  case 4:return /국악|전통|한옥|판소리|사물놀이/.test(text);
+  case 5:return !!translations.get(e.id)?.title;
+  default:return true;
+ }
 }
 export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[], locale: Locale, translations: TranslationMap,
   today: string, open: (e:CultureEvent)=>void, clear:()=>void, historyMode:boolean, switchMode:(recent:boolean)=>void, refresh:()=>void) {
@@ -51,12 +74,33 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
     const tab=button(name,()=>switchMode(mode)); tab.setAttribute('aria-pressed',String(mode===historyMode)); bar.append(tab);
   }
   section.append(bar,el('p','muted',historyMode ? c.local : c.reason));
+  const savedTopic=Number(read('hiken:topic'));
+  const topic=Number.isInteger(savedTopic)&&savedTopic>0&&savedTopic<=(locale==='ko'?4:5)?savedTopic:0;
+  const omit=read('hiken:omit');
+  const excluded=new Set<string>(Array.isArray(omit)?omit:[]);
+  if(!historyMode){
+    const prefs=el('details','topics');
+    prefs.append(el('summary','',c.picks+' · '+topics[locale][topic]));
+    topics[locale].slice(0,locale==='ko'?5:6).forEach((name,i)=>{
+      const b=button(name,()=>{write('hiken:topic',i);refresh();});
+      b.setAttribute('aria-pressed',String(i===topic));prefs.append(b);
+    });
+    prefs.append(el('p','',topics[locale][6]));
+    for(const key of ['performance','exhibition','festival'] as const){
+      const b=button(messages[locale][key],()=>{
+        if(excluded.has(key))excluded.delete(key);else excluded.add(key);
+        write('hiken:omit',[...excluded]);refresh();
+      });
+      b.setAttribute('aria-pressed',String(excluded.has(key)));prefs.append(b);
+    }
+    section.append(prefs);
+  }
   const list=el('div','shelf-list');
   const stored=read('hiken:hidden');
   const hidden=Array.isArray(stored)?stored.filter(k=>typeof k==='string').slice(0,100):[];
   const interests=[...recent,...events.filter(e=>saved.has(e.id))];
   const labels={ko:['숨기기','숨김 해제','관심 지역','관심 분야','일정 추천'],en:['Hide','Restore hidden','Your area','Your interest','By date'],ja:['非表示','非表示を解除','注目エリア','関心のある分野','日程順'],es:['Ocultar','Mostrar ocultos','Tu zona','Tu interés','Por fecha']}[locale]!;
-  for (const e of historyMode ? recent : recommend(events,saved,recent,today,hidden)) {
+  for (const e of historyMode ? recent : recommend(events.filter(e=>!excluded.has(e.category)&&matchesTopic(e,topic,translations)),saved,recent,today,hidden,locale==='ko'?undefined:translations)) {
     const item=button('',()=>open(e),'pick');
     const poster=el('span','pick-art',messages[locale][e.category]);
     if(safeUrl(e.image,true)) {
@@ -76,10 +120,11 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
     wrap.append(item,el('small','',reason),hide);list.append(wrap);
   }
   section.append(list);
-  if(!historyMode && (recent.length || hidden.length)){
+  if(!historyMode && !list.childElementCount)section.append(el('p','muted',messages[locale].empty));
+  if(!historyMode && (recent.length || hidden.length || topic || excluded.size)){
     const reset={ko:'추천 기록 초기화',en:'Reset recommendations',ja:'おすすめをリセット',es:'Restablecer recomendaciones'}[locale];
     const detail={ko:'최근 본 행사와 숨김 기록을 지웁니다. 저장한 행사는 유지됩니다.',en:'Clear recent views and hidden items? Saved events will stay.',ja:'閲覧履歴と非表示設定を削除します。保存済みは残ります。',es:'Se borrarán las vistas recientes y los ocultos. Los guardados se conservarán.'}[locale];
-    section.append(button(reset,()=>{if(confirm(detail)){write('hiken:hidden',[]);clear();}},'reset-picks'));
+    section.append(button(reset,()=>{if(confirm(detail)){write('hiken:hidden',[]);write('hiken:topic',0);write('hiken:omit',[]);clear();}},'reset-picks'));
   }
   if(!historyMode && hidden.length) section.append(button(labels[1]!,()=>{write('hiken:hidden',[]);refresh();}));
   if (historyMode && !recent.length) section.append(el('p','muted',c.empty));

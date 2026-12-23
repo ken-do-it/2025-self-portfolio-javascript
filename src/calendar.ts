@@ -18,7 +18,7 @@ export function renderCalendar(host: HTMLElement, locale: Locale, events: Cultur
   const grid = el('div', 'calendar-grid');
   for (let i = 0; i < 7; i++) grid.append(el('span', 'weekday', new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 7 + i)))));
   for (let i = 0; i < month.getUTCDay(); i++) grid.append(el('span'));
-  const eligible = filterEvents(events, { ...filters, date: '', ongoing: false }, saved, '0000-00-00', translations);
+  const eligible = filterEvents(events, { ...filters, date: '', ongoing: false }, saved, seoulToday(), translations,true);
   const days = new Date(Date.UTC(month.getUTCFullYear(), month.getUTCMonth() + 1, 0)).getUTCDate();
   const counts = new Int32Array(days + 2);
   const first = month.toISOString().slice(0,10), today = seoulToday();

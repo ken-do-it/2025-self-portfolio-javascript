@@ -1,3 +1,6 @@
+import {buildHero} from './hero.ts';
+import { itinerary } from './itinerary.ts';
+import { modeButton,icon } from './appearance.ts';
 import { searchTools } from './search-tools.ts';
 import { discovery, recentKeys, shelf } from './discovery.ts';
 import { eventMap } from './event-map.ts';
@@ -6,7 +9,7 @@ import { slug, pathFor } from './share.ts';
 import { read, write, storageFailed } from './preferences.ts';
 import { eventCard } from './event-card.ts';
 import { renderCalendar } from './calendar.ts';
-import { filterEvents, safeUrl, seoulToday, dateKey, isCultureEvent } from './events.ts';
+import { conflictingDate,filterEvents, seoulToday, dateKey, isCultureEvent } from './events.ts';
 import { el, button, label } from './dom.ts';
 import { showEventDetail } from './event-detail.ts';
 import { formatEventDate } from './format.ts';
@@ -15,7 +18,7 @@ import { offlineData } from './offline.ts';
 import type { CultureEvent, Category, Filters } from './events.ts';
 import { messages, locales } from './i18n.ts';
 import type { Locale } from './i18n.ts';
-import { displayEvent, readTranslations, translationCopy } from './translations.ts';
+import { translationComplete,displayEvent, readTranslations, translationCopy } from './translations.ts';
 import type { TranslationMap } from './translations.ts';
 import { translationStatusPanel } from './translation-status.ts';
 
@@ -35,16 +38,29 @@ let filters: Filters = { query: '', category: 'all', district: '', date: '', ong
 const t = () => messages[locale];
 const x = () => extra[locale];
 const formatted = (key: string, options?: Intl.DateTimeFormatOptions) => formatEventDate(key, locale, options);
-function reset() { filters = { query: '', category: 'all', district: '', date: '', ongoing: false, free: false, saved: false }; page = 1; render(); }
-function apply(push=true) { page = 1; syncUrl(push);renderResults(); }
+function reset() { exploreMode(); filters = { query: '', category: 'all', district: '', date: '', ongoing: false, free: false, saved: false }; page = 1; render(); }
+function apply(push=true) { exploreMode(); page = 1; syncUrl(push);renderResults(); }
 let showEnded=false;
-function currentPath(){ return searchPath({filters,view,sort,page,month,showEnded},locale); }
-function restore(){ ({filters,view,sort,page,month,showEnded}=parseState(location.search)); }
+let homeMode=!hasSearch();
+function hasSearch(){
+  const params=new URLSearchParams(location.search);
+  return ['view','q','free','category','date','district','translated','saved','sort','page','month'].some(k=>params.has(k));
+}
+function exploreMode(){
+  homeMode=false;
+  app.classList.remove('home-mode');
+}
+function currentPath(){
+  const path=searchPath({filters,view,sort,page,month,showEnded},locale);
+  return !homeMode && !path.includes('&')?path+'&view=list':path;
+}
+function restore(){ homeMode=!hasSearch(); ({filters,view,sort,page,month,showEnded}=parseState(location.search)); }
 restore();
 function syncUrl(push=false){
   if(loading || location.pathname.startsWith('/events/'))return;
   const path=currentPath();
   if(location.pathname+location.search===path)return;
+  if(filters.saved && location.hash.startsWith('#plan=')){history.replaceState(null,'',path+location.hash);return;}
   if(push)history.pushState(null,'',path);
   else history.replaceState(null,'',path);
 }
@@ -52,7 +68,7 @@ let recent = recentKeys(read('hiken:recent'));
 let historyMode = false;
 function updateShelf() {
   const host = document.getElementById('shelf');
-  if (!host || loading || error) return;
+  if (!homeMode || !host || loading || error) return;
   const next = shelf(events,saved,recent,locale,translations,seoulToday(),showDetail,()=>{
     recent=[]; write('hiken:recent',recent); updateShelf();
   },historyMode,mode=>{
@@ -93,11 +109,12 @@ function showDetail(event: CultureEvent) {
   },'save-detail');
   function sync(){
     const on=saved.has(event.id);
-    fav.textContent=(on?'♥ ':'♡ ')+(on?t().unsave:t().save);
+    fav.replaceChildren(icon('saved'));
+    fav.setAttribute('aria-label',on?t().unsave:t().save);fav.title=on?t().unsave:t().save;
     fav.setAttribute('aria-pressed',String(on));
   }
   sync();
-  dialog.querySelector('.detail-tools')?.prepend(fav);
+  dialog.querySelector('.detail-actions')?.prepend(fav);
   dialog.addEventListener('close',()=>{
     if (!document.querySelector('dialog[open]')) {
       updateShelf();
@@ -111,7 +128,7 @@ function showDetail(event: CultureEvent) {
   },{once:true});
 }
 function chooseDate(day: string, until = '') {
-  filters.ongoing = false; filters.until = until;
+  exploreMode(); filters.ongoing = false; filters.until = until;
   filters.date = day;
   if (day) month = new Date(day.slice(0,7) + '-01T00:00:00Z');
   page = 1; syncUrl(true);render();
@@ -123,23 +140,28 @@ function focusResults() {
 function renderResults() {
   syncUrl();
   document.querySelectorAll('.dock button').forEach((btn,i)=>{
-    if(i===(filters.saved?3:view==='map'?2:1))btn.setAttribute('aria-current','page');
+    if(i===(homeMode?0:filters.saved?3:view==='map'?2:1))btn.setAttribute('aria-current','page');
     else btn.removeAttribute('aria-current');
   });
   const host = document.querySelector<HTMLElement>('#results')!; host.replaceChildren();
   if (storageFailed) host.append(el('p', 'notice', t().storage));
-  if (loading) { host.append(el('div', 'state', t().loading)); host.setAttribute('aria-busy', 'true'); return; }
+  if (loading) { host.append(el('div', 'state skeleton', t().loading)); host.setAttribute('aria-busy', 'true'); return; }
   host.setAttribute('aria-busy', 'false');
   if (error) {
     const state = el('div', 'state'); state.append(el('h2', '', t().error), el('p', '', error === 'CONFIG_REQUIRED' ? t().config : error === 'SECURE_TRANSPORT_REQUIRED' ? t().transport : t().retry), button(t().retry, () => void load(), 'primary')); host.append(state); return;
   }
+  if(homeMode)return;
+  if(conflictingDate(filters,seoulToday()))host.append(button({ko:'검색어와 날짜가 달라요 · 날짜 필터 해제',en:'Dates conflict · Clear date filter',ja:'日付が一致しません。日付を解除',es:'Las fechas no coinciden · Quitar fecha'}[locale],()=>chooseDate(''),'date-chip'));
   if (stale || offline) { const notice = el('div', 'notice', offline ? x().offline : x().stale); notice.append(button(x().refresh, () => void load())); host.append(notice); }
   if (locale !== 'ko') host.append(el('p', 'notice', translationUnavailable ? x().translationError : translationCopy[locale].coverage));
+  const available=filters.translated && locale!=='ko'?events.filter(e=>translationComplete(e,translations.get(e.id))):events;
+  const now=seoulToday();
   const order = (a:CultureEvent, b:CultureEvent) => sort === 'ending' ? a.end.localeCompare(b.end) : sort === 'newest' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start);
-  let result = filterEvents(events, filters, saved, seoulToday(), translations).sort(order);
+  let result = filterEvents(available, filters, saved, now, translations).sort(order);
   if(filters.saved){
-    const ended=result.filter(e=>e.end<seoulToday());
-    const current=result.filter(e=>e.end>=seoulToday());
+    host.append(itinerary(events,saved,locale,translations));
+    const ended=result.filter(e=>e.end<now);
+    const current=result.filter(e=>e.end>=now);
     const endedTab=button(discovery[locale].ended+' · '+ended.length,()=>{showEnded=true;apply();},showEnded?'active':'');
     const tabs=el('div','quick');
     tabs.append(button(x().upcoming+' · '+current.length,()=>{showEnded=false;apply();},showEnded?'':'active'),endedTab);
@@ -154,7 +176,12 @@ function renderResults() {
     host.append(tabs); result=showEnded?ended:current;
   }
   const count = el('p', 'result-count', `${result.length.toLocaleString(locale)} ${t().count}`); count.setAttribute('role', 'status'); host.append(count);
-  if (view === 'calendar') renderCalendar(host, locale, filters.saved?events.filter(e=>(e.end<seoulToday())===showEnded):events, filters, saved, translations, month, renderResults, chooseDate);
+  if (view === 'calendar') renderCalendar(host, locale, filters.saved?available.filter(e=>(e.end<now)===showEnded):available, filters, saved, translations, month, renderResults, chooseDate);
+  if(!result.length && filters.saved && !saved.size){
+    const empty=el('div','state');
+    empty.append(el('p','',{ko:'아직 저장한 행사가 없어요. 마음에 드는 행사의 ♡를 눌러 보세요.',en:'No saved events yet. Tap ♡ to save an event.',ja:'保存したイベントはありません。♡で保存できます。',es:'Aún no hay eventos guardados. Pulsa ♡ para guardar uno.'}[locale]),
+    button(t().explore,reset,'primary'));host.append(empty);return;
+  }
   if (!result.length) { const empty = el('div', 'state'); empty.append(el('h3', '', t().empty), el('p', '', t().emptyHint), button(t().reset, reset, 'primary')); if(filters.query && (filters.free || filters.date || filters.district || filters.category!=='all')){
       empty.append(button({ko:'검색어만 유지',en:'Search without filters',ja:'検索語だけで探す',es:'Buscar sin filtros'}[locale],()=>{
         filters={...filters,category:'all',district:'',free:false,date:'',until:''};page=1;render();
@@ -162,8 +189,8 @@ function renderResults() {
     }
     host.append(empty); return; }
   if (view === 'map') {
-    const today=seoulToday();
-    const allAreas=filters.district ? filterEvents(events,{...filters,district:''},saved,today,translations)
+    const today=now;
+    const allAreas=filters.district ? filterEvents(available,{...filters,district:''},saved,today,translations)
       .filter(e=>!filters.saved || (e.end<today)===showEnded).sort(order) : result;
     const loadingMap=el('p','muted',t().loading);
     host.append(loadingMap);
@@ -191,47 +218,58 @@ function renderResults() {
   if (partial) host.append(el('p', 'quality-note', x().invalidData));
 }
 function render() {
+  app.classList.toggle('home-mode',homeMode);
   document.documentElement.lang = locale; document.title = `${t().brand} · Hiken`; app.replaceChildren();
-  const skip = el('a', 'skip', t().explore); skip.href = '#discover';
+  const skip = el('a', 'skip', t().explore); skip.href = '#discover';skip.onclick=()=>{exploreMode();renderResults();};
   const header = el('header'); const nav = el('nav', 'shell topbar'); nav.setAttribute('aria-label', t().brand);
-  const logo = el('a', 'logo'); logo.href = '/'; logo.append(el('span', 'seal', '서\n울'), el('strong', '', t().brand));
+  const logo = el('a', 'logo'); logo.href = '/?lang='+locale; logo.append(el('span', 'seal', '서\n울'), el('strong', '', t().brand));
   const links = el('div', 'nav-links');
   const navLabels = { ko: ['행사 찾기', '저장한 행사'], en: ['Explore', 'Saved'], ja: ['イベント', '保存済み'], es: ['Explorar', 'Guardados'] } as const;
-  const explore = button(navLabels[locale][0], () => { filters.saved = false; page = 1; render(); document.querySelector('#discover')?.scrollIntoView(); }, !filters.saved ? 'nav-active' : ''); explore.setAttribute('aria-label', t().explore);
-  const savedButton = button(`♡ ${navLabels[locale][1]}`, () => { const next=!filters.saved;showEnded=false; filters = {query:'',category:'all',district:'',date:'',ongoing:false,free:false,saved:next}; page = 1; render(); document.querySelector('#discover')?.scrollIntoView(); }, filters.saved ? 'nav-active' : ''); savedButton.setAttribute('aria-label', t().saved); savedButton.setAttribute('aria-pressed', String(filters.saved));
+  const explore = button(navLabels[locale][0], () => { exploreMode(); filters.saved = false;view='list'; page = 1;syncUrl(true); render(); document.querySelector('#discover')?.scrollIntoView(); }, !homeMode&&!filters.saved ? 'nav-active' : ''); explore.setAttribute('aria-label', t().explore);
+  const savedButton = button(`♡ ${navLabels[locale][1]}`, () => { exploreMode();const next=!filters.saved;showEnded=false; filters = {query:'',category:'all',district:'',date:'',ongoing:false,free:false,saved:next}; page = 1;syncUrl(true); render(); document.querySelector('#discover')?.scrollIntoView(); }, filters.saved ? 'nav-active' : ''); savedButton.setAttribute('aria-label', t().saved); savedButton.setAttribute('aria-pressed', String(filters.saved));
   const lang = el('select'); lang.id = 'language'; lang.setAttribute('aria-label', t().language);
   const names = { ko: '한국어', en: 'English', ja: '日本語', es: 'Español' };
   locales.forEach(code => { const opt = el('option', '', names[code]); opt.value = code; opt.selected = code === locale; lang.append(opt); });
   lang.addEventListener('change', () => {
     locale = lang.value as Locale;
+    if(locale==='ko')filters.translated=false;
     write('hiken:locale', locale);
-    history.replaceState(null, '', currentPath());
+    history.replaceState(null, '', currentPath()+(filters.saved && location.hash.startsWith('#plan=')?location.hash:''));
     translations = new Map(); page = 1; render(); void load();
   });
-  links.append(explore, savedButton); nav.append(logo, links, lang); header.append(nav);
+  links.append(explore, savedButton); nav.append(logo, links,modeButton(locale), lang); header.append(nav);
   const main = el('main', 'shell'); const hero = el('section', 'hero'); const copy = el('div', 'hero-copy');
-  const headline = el('h1');
-  for (const line of x().hero.split('\n')) headline.append(el('span', 'headline-line', line));
-  copy.append(el('p', 'eyebrow', `SEOUL, EVERY DAY / ${seoulToday().replaceAll('-', '.')}`), headline, el('p', 'intro', x().intro));
-  const browse = el('a', 'hero-cta', `${x().browse} ↗`); browse.href = '#discover';
-  const today = seoulToday();
-  const current = events.filter(e => e.end >= today);
-  const featured = current.filter(e => e.image && e.start >= today).sort((a, b) => a.start.localeCompare(b.start))[0] || current.find(e => e.image);
-  const graphic = el('div', 'hero-feature');
-  if (featured) {
-    const img = el('img'); img.src = safeUrl(featured.image, true); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.fetchPriority = 'high'; img.loading='lazy'; img.addEventListener('error', () => img.remove());
-    const featuredTitle = el('h2', '', displayEvent(featured, translations.get(featured.id)).title); featuredTitle.lang = translations.get(featured.id)?.title !== undefined ? locale : 'ko';
-    const caption = el('div', 'feature-caption'); caption.append(el('span', 'feature-label', x().featured), featuredTitle, el('p', '', `${districtName(featured.district,locale)} · ${formatted(featured.start)}`), button(`${t().detail} ↗`, () => showDetail(featured), 'feature-button'));
-    graphic.append(img, caption);
-  } else { graphic.append(el('span', 'hero-lettering', '서울'), el('p', '', x().edition)); }
-  hero.append(copy, graphic); main.append(hero);
-  const stats = el('div', 'culture-stats');
-  for (const [value, text] of [[current.length, x().upcoming], [current.filter(e => e.free).length, x().freeEvents], [new Set(current.map(e => e.district).filter(Boolean)).size, x().districts]]) { const stat = el('div'); stat.append(el('strong', '', Number(value).toLocaleString(locale)), el('span', '', String(text))); stats.append(stat); }
-  if (!loading && !error) main.append(stats);
-
-  if (!filters.saved && !loading && !error) {
+  const today=seoulToday();
+  const current=events.filter(e=>e.end>=today);
+  main.append(hero);
+  const {stats,browse}=buildHero(hero,copy,explore,locale,homeMode?current:[],today,translations,showDetail);
+  if(homeMode && !loading && !error){
+    main.append(stats);
+    if(stale||offline)main.append(button(offline?x().offline:x().stale,()=>void load(),'notice'));
+  }
+  if (homeMode && !loading && !error) {
     const placeholder=el('div'); placeholder.id='shelf'; main.append(placeholder);
   }
+  const collections=el('section','collections');
+  const namesByLocale={
+    ko:['오늘의 서울','무료 문화생활','이번 주말','7일 안에 종료','7일 안에 시작','전체 행사 보기'],
+    en:['Today in Seoul','Free events','This weekend','Ending within 7 days','Starting within 7 days','Explore all'],
+    ja:['今日のソウル','無料イベント','今週末','7日以内に終了','7日以内に開始','すべて見る'],
+    es:['Hoy en Seúl','Eventos gratis','Este fin de semana','Terminan en 7 días','Empiezan en 7 días','Ver todos']
+  } as const;
+  const themes=['today','free','weekend','ending','starting',''] as const;
+  themes.forEach((theme,i)=>{
+    const b=button(namesByLocale[locale][i]!,()=>{
+      exploreMode();
+      filters={...parseState('').filters,query:theme==='ending'||theme==='starting'?namesByLocale[locale][i]!:''};
+      if(theme==='free')filters.free=true;
+      if(theme==='today') filters.date=today;
+      if(theme==='weekend')Object.assign(filters,weekend(today));
+      view='list';sort=theme==='starting'?'starting':'ending';page=1;syncUrl(true);render();scrollTo(0,0);
+    });
+    b.append(el('span','',' ↗'));collections.append(b);
+  });
+  main.append(collections);
   const discover = el('section', 'discover'); discover.id = 'discover'; discover.tabIndex = -1;
   const search = el('form', 'search'); search.setAttribute('role', 'search');
   const input = el('input'); input.type = 'search'; input.value = filters.query; input.placeholder = t().search; input.maxLength = 120; input.setAttribute('aria-label', t().search);
@@ -256,9 +294,9 @@ function render() {
     if(filters.query){queries=[...new Set([filters.query,...queries])].slice(0,6);write('hiken:queries',queries);suggest();}
     apply(); discover.scrollIntoView(); }); search.append(input, submit);
   const tabs = el('div', 'categories');
-  const icons = { all: '◉', exhibition: '▧', performance: '♫', festival: '✳' };
+
   (['all', 'exhibition', 'performance', 'festival'] as Category[]).forEach(category => {
-    const b = button(`${icons[category]}  ${t()[category]}`, () => { filters.category = category; for (const node of tabs.children) { node.classList.toggle('active', node === b); node.setAttribute('aria-pressed',String(node === b)); } apply(); }, filters.category === category ? 'active' : ''); b.setAttribute('aria-pressed', String(filters.category === category)); tabs.append(b);
+    const b = button(t()[category], () => { filters.category = category; for (const node of tabs.children) { node.classList.toggle('active', node === b); node.setAttribute('aria-pressed',String(node === b)); } apply(); }, filters.category === category ? 'active' : ''); b.setAttribute('aria-pressed', String(filters.category === category)); b.prepend(icon(category));tabs.append(b);
   });
   const quick = el('div','quick');
   const labels = {ko:['내일','이번 주말'],en:['Tomorrow','This weekend'],ja:['明日','今週末'],es:['Mañana','Este fin de semana']} as const;
@@ -268,9 +306,15 @@ function render() {
     const b = button(text, () => { chooseDate(active ? '' : day,active ? '' : end); document.querySelector('#discover')?.scrollIntoView(); },active?'active':'');
     b.setAttribute('aria-pressed',String(active)); quick.append(b);
   }
-  const free = button(t().free, () => { filters.free = !filters.free; page=1; syncUrl(true);render(); document.querySelector('#discover')?.scrollIntoView(); },filters.free?'active':'');
+  const free = button(t().free, () => { exploreMode();filters.free = !filters.free; page=1; syncUrl(true);render(); document.querySelector('#discover')?.scrollIntoView(); },filters.free?'active':'');
   free.setAttribute('aria-pressed',String(filters.free)); quick.append(free);
   const controls = el('div', 'filters');
+  if(locale!=='ko'){
+    const done=button({en:'Fully translated',ja:'翻訳済みのみ',es:'Traducción completa'}[locale],()=>{
+      filters.translated=!filters.translated;done.setAttribute('aria-pressed',String(filters.translated));apply();
+    },'translated');
+    done.setAttribute('aria-pressed',String(!!filters.translated));controls.append(done);
+  }
   const districts = el('select'); const all = el('option', '', t().district); all.value = ''; districts.append(all);
   [...new Set(events.map(e => e.district).filter(Boolean))].sort().forEach(district => { const opt = el('option', '', districtName(district,locale)); opt.value = district; opt.selected = district === filters.district; districts.append(opt); });
   districts.addEventListener('change', () => { filters.district = districts.value; apply(); }); controls.append(label(t().district, districts));
@@ -288,19 +332,25 @@ function render() {
   if (filters.date) discover.append(button(formatted(filters.date) + (filters.until && filters.until !== filters.date ? ' – ' + formatted(filters.until) : '') + ' ×', () => chooseDate(''), 'date-chip'));
   discover.append(bar, results); main.append(discover);
   const footer = el('footer', 'shell footer'); const source = el('a', '', `${t().source} ↗`); source.href = 'https://data.seoul.go.kr/dataList/OA-23041/S/1/datasetView.do'; source.target = '_blank'; source.rel = 'noopener noreferrer';
+  if(locale!=='ko' && current.length){
+    const ready=current.filter(e=>translationComplete(e,translations.get(e.id))).length;
+    footer.append(el('p','muted',{en:'Ready on screen including glossary · Database counts below',ja:'用語集を含む表示可能件数 · 下記は保存済みの件数',es:'Disponibles con glosario · Abajo se muestran los datos guardados'}[locale]+' · '+ready+' / '+current.length));
+  }
   footer.append(translationStatusPanel(locale), el('strong', '', t().footer), source, el('p', '', translationCopy[locale].note), el('p', '', translationCopy[locale].privacy), el('small', '', `© ${new Date().getFullYear()} Hiken · Seoul · ${x().sourceNote}`));
   const feedback = el('div','feedback'); feedback.id='feedback'; feedback.setAttribute('role','status');
   const dock = el('nav','dock');
   const [home,top] = {ko:['홈','맨 위로'],en:['Home','Back to top'],ja:['ホーム','先頭へ'],es:['Inicio','Subir']}[locale] as [string,string];
   const go = (next:'list'|'map') => {
-    filters.saved=false; view=next; page=1; syncUrl(true);render();
+    exploreMode();filters.saved=false; view=next; page=1; syncUrl(true);render();
     document.querySelector('#discover')?.scrollIntoView();
   };
-  dock.append(button(home,()=>{ view='list'; reset(); scrollTo(0,0); }),
+  dock.append(button(home,()=>{ homeMode=true;({filters,view,sort,page,month,showEnded}=parseState(''));historyMode=false;syncUrl(true);render();scrollTo(0,0); }),
     button(navLabels[locale][0],()=>go('list')), button(discovery[locale].map,()=>go('map')),
     button(navLabels[locale][1],()=>{view='list'; if(!filters.saved)savedButton.click();else{render();document.querySelector('#discover')?.scrollIntoView();}}));
 
+  (['home','search','map','saved'] as const).forEach((key,i)=>dock.children[i]?.prepend(icon(key)));
   footer.append(button('↑ '+top,()=>scrollTo(0,0)));
+  if(error || loading)app.classList.remove('home-mode');
   app.append(skip, header, main, footer, feedback,dock); updateShelf(); renderResults();
 }
 function usePayload(value: unknown, fromOffline = false): boolean {
@@ -346,11 +396,12 @@ window.addEventListener('popstate',()=>{
   const lang=new URLSearchParams(location.search).get('lang') as Locale;
   if(locales.includes(lang) && lang!==locale){
     locale=lang; translations=new Map(); render(); void load();
-  }else if(previous!==currentPath())render();
+  }else if(previous!==currentPath() || location.hash.startsWith('#plan='))render();
 });
 render();
 void load().then(()=>{
   const id=location.pathname.match(/^\/events\/([a-f0-9]{16})$/)?.[1];
+  if(!id && (view==='map'||location.hash.startsWith('#plan=')))document.querySelector('#results')?.scrollIntoView();
   if(id){ const event=events.find(e=>slug(e)===id); if(event) showDetail(event); }
 });
 if ('serviceWorker' in navigator) void navigator.serviceWorker.register('/service-worker.js').catch(() => undefined);

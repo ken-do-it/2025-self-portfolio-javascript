@@ -13,7 +13,7 @@ for(const engine of [chromium,webkit]){
         viewport:{width,height:width<380?650:840},locale:lang});
       const errors=[];
       p.on('pageerror',e=>errors.push(e.message));
-      p.setDefaultTimeout(9500);
+      p.setDefaultTimeout(13000);
       const first=s=>p.locator(s).first();
       const click=s=>width<800?first(s).tap():first(s).click();
       const visible=s=>first(s).waitFor();
@@ -22,7 +22,18 @@ for(const engine of [chromium,webkit]){
         await p.goto(base+'?lang='+lang,{waitUntil:'domcontentloaded',timeout:30000});
         await visible('.pick');await fit();
         assert.equal(await first('html').getAttribute('lang'),lang);
-        const y=Math.round((await first('.event-grid').boundingBox()).y);
+        const y=Math.round((await first('.shelf').boundingBox()).y);
+        if(!await p.locator('html.dark').count())await click('.mode');
+        await fit();
+        assert.ok(await p.evaluate(()=>{
+          const rgb=(node,key)=>getComputedStyle(node)[key].match(/[0-9]+/g).slice(0,3).map(Number);
+          const lum=v=>v.map(c=>c/255).map(c=>c<=0.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((a,c,i)=>a+c*[.2126,.7152,.0722][i],0);
+          return (lum(rgb(document.querySelector('h1'),'color'))+.05)/(lum(rgb(document.body,'backgroundColor'))+.05)>4.5;
+        }),'dark title contrast');
+        await click('.mode');
+        assert.equal(await first('.dock [aria-current]').textContent(),({ko:'홈',ja:'ホーム',es:'Inicio',en:'Home'})[lang]);
+        if(lang!=='ko')assert.equal(await first('.pick strong').getAttribute('lang'),lang);
+        await click('.topics summary');await click('.topics button');
         if(width<700){
           const gap=await p.evaluate(()=>document.querySelector('.shelf').getBoundingClientRect().top-document.querySelector('.quick').getBoundingClientRect().bottom);
           assert.ok(gap<80,'gap '+gap);
@@ -36,9 +47,18 @@ for(const engine of [chromium,webkit]){
         await p.goBack({waitUntil:'commit'});await first('dialog').waitFor({state:'detached'});
         await click('.shelf-tabs button:last-child');await visible('.pick');
         await click('.clear-recent');assert.equal(await p.locator('.pick').count(),0);
-        await click(width<700?'.dock button:last-child':'.nav-links button:last-child');
+        await click(width<=700?'.dock button:last-child':'.nav-links button:last-child');
         await visible('.bookmark[aria-pressed=true]');
-        await click(width<700?'.dock button:nth-child(2)':'.nav-links button:first-child');
+        await click('.add-visit');await visible('.visit');await fit();
+        const prompt=p.waitForEvent('dialog').then(async d=>{const value=d.defaultValue();await d.dismiss();return value;});
+        await click('.itinerary>button');
+        const shared=await prompt;
+        assert.ok(shared.includes('#plan='));
+        await p.goto(shared,{waitUntil:'domcontentloaded'});await p.reload({waitUntil:'domcontentloaded'});
+        await visible('.itinerary details');
+        await p.reload({waitUntil:'domcontentloaded'});await visible('.visit');
+        await click('.remove-visit');assert.equal(await p.locator('.visit').count(),0);
+        await click(width<=700?'.dock button:nth-child(2)':'.nav-links button:first-child');
         const search=first('input[type=search]');
         await search.fill('마포구 전시');await click('.search button');
         const mapo=await first('.result-count').textContent();
@@ -54,10 +74,15 @@ for(const engine of [chromium,webkit]){
         await click('.search-tools>button:nth-child(2)');await visible('.search-tools details[open]');
         await click('.reset');await click('.search-tools summary');await click('.search-tools details button');
         assert.equal(await first('input[type=search]').inputValue(),query);
-        await click('.reset');await click(width<700?'.dock button:nth-child(3)':'.view-toggle button:last-child');
+        await click('.reset');await click(width<=700?'.dock button:nth-child(3)':'.view-toggle button:last-child');
         await visible('.map-board g');await fit();
+        assert.ok(await p.locator('.venue-card').count()<=20);
         await click('.zoom button:last-child');await visible('.map-frame.large');
-        await click('.zoom button:first-child');
+        await click('.zoom button:first-of-type');
+        assert.ok(await p.locator('.map-board g circle:first-of-type').evaluateAll(nodes=>{
+          const rs=nodes.map(n=>n.getBoundingClientRect());
+          return rs.every((a,i)=>rs.slice(i+1).every(b=>Math.hypot(a.x+a.width/2-b.x-b.width/2,a.y+a.height/2-b.y-b.height/2)>=(a.width+b.width)/2));
+        }),'overlapping map targets');
         await click('.map-board g');await visible('.map-hint strong');
         const district=await first('.filters select').inputValue();assert.ok(district);
         const total=await first('.result-count').textContent();
@@ -74,7 +99,7 @@ for(const engine of [chromium,webkit]){
         await click('.view-toggle button:nth-child(2)');await visible('.calendar');
         await fit();assert.deepEqual(errors,[]);
         console.log('PASS',engine.name(),width,lang,y,expected,district,total);
-      }catch(e){console.error('FAIL',engine.name(),width,lang,p.url(),errors,e.message.slice(0,250),e.stack.split('mobile.mjs:').at(-1).slice(0,10));process.exitCode=1;}
+      }catch(e){console.error('FAIL',engine.name(),width,lang,p.url(),errors,e.message.slice(0,400),e.stack.split('mobile.mjs:').at(-1).slice(0,10));process.exitCode=1;}
       finally{await p.context().close();}
     }));
   }finally{await browser.close();}

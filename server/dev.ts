@@ -14,7 +14,7 @@ const server = createServer(async (req, res) => {
   res.setHeader('Content-Security-Policy', csp);
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
   const path = new URL(req.url || '/', 'http://localhost').pathname;
   if (path === '/' || path === '/index.html') res.setHeader('Cache-Control', 'public, no-cache, max-age=0, must-revalidate, no-transform');
   if (path.startsWith('/events/') || path === '/sitemap.xml') { await eventPage(req,res); return; }

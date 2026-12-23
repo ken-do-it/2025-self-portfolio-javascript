@@ -1,0 +1,33 @@
+import {el,button} from './dom.ts';
+import {safeUrl,type CultureEvent} from './events.ts';
+import {messages,type Locale} from './i18n.ts';
+import {extra} from './enhancements-i18n.ts';
+import {displayEvent,type TranslationMap} from './translations.ts';
+import {districtName} from './districts.ts';
+import {formatEventDate} from './format.ts';
+
+export function buildHero(hero:HTMLElement,copy:HTMLElement,explore:HTMLButtonElement,locale:Locale,
+ current:CultureEvent[],today:string,translations:TranslationMap,showDetail:(e:CultureEvent)=>void){
+ const t=()=>messages[locale],x=()=>extra[locale],formatted=(date:string)=>formatEventDate(date,locale);
+  const headline = el('h1');
+  for (const line of x().hero.split('\n')) headline.append(el('span', 'headline-line', line));
+  copy.append(el('p', 'eyebrow', `SEOUL, EVERY DAY / ${today.replaceAll('-', '.')}`), headline, el('p', 'intro', x().intro));
+  const browse = el('a', 'hero-cta', `${x().browse} ↗`); browse.href = '#discover'; browse.onclick=ev=>{ev.preventDefault();explore.click();};
+
+
+  const localized=current.filter(e=>locale==='ko'||translations.get(e.id)?.title);
+  const pool=localized.length?localized:current;
+  const featured = pool.filter(e => e.image && e.start >= today).sort((a, b) => a.start.localeCompare(b.start))[0] || pool.find(e => e.image);
+  const graphic = el('div', 'hero-feature');
+  if (featured) {
+    const img = el('img'); img.src = safeUrl(featured.image, true); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.fetchPriority = 'high'; img.loading='lazy'; img.addEventListener('error', () => img.remove());
+    const featuredTitle = el('h2', '', displayEvent(featured, translations.get(featured.id)).title); featuredTitle.lang = translations.get(featured.id)?.title !== undefined ? locale : 'ko';
+    const caption = el('div', 'feature-caption'); caption.append(el('span', 'feature-label', x().featured), featuredTitle, el('p', '', `${districtName(featured.district,locale)} · ${formatted(featured.start)}`), button(`${t().detail} ↗`, () => showDetail(featured), 'feature-button'));
+    graphic.append(img, caption);
+  } else { graphic.append(el('span', 'hero-lettering', '서울'), el('p', '', x().edition)); }
+  hero.append(copy, graphic);
+  const stats = el('div', 'culture-stats');
+  for (const [value, text] of [[current.length, x().upcoming], [current.filter(e => e.free).length, x().freeEvents], [new Set(current.map(e => e.district).filter(Boolean)).size, x().districts]]) { const stat = el('div'); stat.append(el('strong', '', Number(value).toLocaleString(locale)), el('span', '', String(text))); stats.append(stat); }
+  return {stats,browse};
+
+}

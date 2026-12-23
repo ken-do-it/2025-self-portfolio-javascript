@@ -10,6 +10,12 @@ import { formatEventDate } from './format.ts';
 import { displayEvent, translationComplete, translationCopy, validFields } from './translations.ts';
 import type { Translation } from './translations.ts';
 
+export function summary(e:CultureEvent,l:Locale){
+ const period=[...new Set([e.start,e.end])].map(d=>formatEventDate(d,l)).join(' – ');
+ const info=[e.place,period,e.free?messages[l].free:e.fee,e.audience].filter(Boolean);
+ return {ko:'행사 정보 요약',en:'Event at a glance',ja:'イベント概要',es:'Resumen del evento'}[l]+' · '+info.join(' · ');
+}
+
 export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: Translation = {}, nearby: {title:string; open:()=>void}[] = []) {
   const t = () => messages[locale];
   const x = () => extra[locale];
@@ -17,15 +23,25 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   const dialog = el('dialog', 'detail-dialog'); const close = button(`${t().close} ×`, () => dialog.close(), 'close');
   dialog.setAttribute('aria-labelledby', 'detail-title');
   dialog.append(close);
-  if (e.image) { const img = el('img', 'detail-poster'); img.src = safeUrl(e.image, true); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove()); dialog.append(img); }
+  if (e.image) { const img = el('img', 'detail-poster'); img.src = safeUrl(e.image, true); img.alt = displayEvent(e,initialFields).title;
+    const zoom=button({ko:'포스터 확대',en:'Zoom poster',ja:'ポスターを拡大',es:'Ampliar cartel'}[locale],()=>{
+      const large=el('dialog','lightbox');
+      const poster=el('img');poster.src=img.src;poster.alt=img.alt;
+      large.append(button(t().close,()=>large.close()),poster);
+      large.onclose=()=>large.remove();dialog.append(large);large.showModal();
+    },'enlarge');
+    img.onerror=()=>zoom.remove();dialog.append(zoom); img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove()); dialog.append(img); }
   const heading = el('h2', '', e.title); heading.id = 'detail-title'; heading.lang = 'ko';
   dialog.append(el('span', 'badge', t()[e.category]), heading);
   const dl = el('dl');
   const values = { place: el('dd', '', e.place), fee: el('dd', '', e.free ? t().free : e.fee || t().unknown), audience: el('dd', '', e.audience || t().unknown), time: el('dd', '', e.time || t().unknown) };
   dl.append(el('dt', '', t().period), el('dd', '', e.start === e.end ? formatted(e.start) : `${formatted(e.start)} — ${formatted(e.end)}`));
-  for (const key of ['place', 'fee', 'audience', 'time'] as const) { dl.append(el('dt', '', key === 'time' ? x().time : t()[key]), values[key]); }
-  const description = el('p', 'program', e.description || t().unknown); description.lang = 'ko';
+  for (const key of ['place', 'fee', 'audience', 'time'] as const) { if(!e[key] && !(key==='fee' && e.free))continue; dl.append(el('dt', '', key === 'time' ? x().time : t()[key]), values[key]); }
+  const description = el('p', 'program', e.description || summary(e,locale)); description.lang = e.description?'ko':locale;
   dialog.append(dl, el('h3', '', x().description), description);
+  if(/휴관|휴무|사전\s*예약|예약\s*필수/.test([e.time,e.description,e.fee].join(' '))){
+    dl.before(el('p','visit-note',{ko:'방문 전 휴관일·예약 조건을 공식 안내에서 확인하세요.',en:'Check closures and booking requirements before visiting.',ja:'休館日と予約条件を公式サイトでご確認ください。',es:'Consulta los cierres y requisitos de reserva antes de ir.'}[locale]));
+  }
   const translateStatus = el('p', 'muted'); translateStatus.setAttribute('role', 'status');
   const controller = new AbortController();
   if (locale !== 'ko') {
@@ -34,7 +50,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
       const fields = showingTranslation ? translated : {};
       const display = displayEvent(e, fields);
       heading.textContent = display.title; heading.lang = fields.title !== undefined ? locale : 'ko';
-      description.textContent = display.description || t().unknown; description.lang = fields.description !== undefined ? locale : 'ko';
+      description.textContent = display.description || summary(display,showingTranslation?locale:'ko'); description.lang = fields.description !== undefined || (!display.description && showingTranslation) ? locale : 'ko';
       for (const key of ['place', 'fee', 'audience', 'time'] as const) {
         values[key].textContent = key === 'fee' && e.free ? t().free : display[key] || t().unknown;
         values[key].lang = fields[key] !== undefined || key === 'fee' && e.free ? locale : 'ko';
@@ -47,7 +63,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
     heading.after(translate,translateStatus);
     dialog.append(el('p','muted',translationCopy[locale].notice));
     // Reading a stored translation never consumes the provider's translation quota.
-    void (async () => {
+    if(!translationComplete(e,initialFields))void (async () => {
       try {
         const response = await fetch(`/api/translate?${new URLSearchParams({ id: e.id, lang: locale })}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]) });
         const data = await response.json() as { fields?: unknown; locale?: unknown };

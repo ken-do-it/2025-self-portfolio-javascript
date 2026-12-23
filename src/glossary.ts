@@ -1,6 +1,11 @@
 import type { TargetLanguage } from './translations.ts';
 
 const terms:Record<string,[string,string,string]>={
+  '서울도서관':['Seoul Metropolitan Library','ソウル図書館','Biblioteca Metropolitana de Seúl'],
+  '서울공예박물관':['Seoul Museum of Craft Art','ソウル工芸博物館','Museo de Artesanía de Seúl'],
+  '서울문화재단':['Seoul Foundation for Arts and Culture','ソウル文化財団','Fundación de Artes y Cultura de Seúl'],
+  '국립극장':['National Theater of Korea','韓国国立劇場','Teatro Nacional de Corea'],
+  '전연령':['All ages','全年齢','Todas las edades'],
   '무료':['Free','無料','Gratis'],
   '유료':['Paid','有料','De pago'],
   '전 연령':['All ages','全年齢','Todas las edades'],

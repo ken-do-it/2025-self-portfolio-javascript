@@ -101,3 +101,11 @@ Vercel 환경변수 설정, 브라우저 통합 검증, main 통합·푸시 및 
 Run `npm ci`, `npx playwright install chromium webkit`, then `npm run dev`. In a second terminal run `npm run test:mobile` or `npm run test:mobile -- http://127.0.0.1:4173/ 320`. For a released version use `npm run test:mobile -- https://www.hiken.org/ 390`. Optional third argument selects chromium or webkit. WEBKIT_PATH can point to a preinstalled Playwright WebKit executable. Each run uses isolated browser storage and the current Seoul feed. WebKit emulation does not cover physical iOS devices.
 
 Saved searches (8), recent submitted queries (6), and recommendation exclusions (100) stay in browser storage. Share URLs include the search terms and filters. Saved-event IDs are never included. The map boundary file is cached on first use. Existing sync schedules and translation budgets are unchanged. New jobs can use the built-in glossary. Existing DB coverage counters reflect persisted translations and can lag the glossary displayed on screen.
+
+## Stage 10
+
+Home uses only the language parameter. Search views accept the existing filters plus translated=1. The map lists 20 venues at a time. Location is requested only on the distance button, never sent to the app backend or persisted. Denial leaves district selection available.
+
+Itineraries live in browser storage. Each visit uses an event slug, a Seoul date and a 24-hour time. A shared URL contains those records in its fragment. Anyone with the URL can read them. Only explicit import merges visits. JSON backup uses the same schema. The app keeps one visit per event, up to 30. Times are planning estimates with one-hour blocks. Calendar files use UTC. Old events missing from the public feed may be unavailable. Browser print supports PDF output.
+
+Run npm run test:mobile with the URL and widths 320, 360, 390, 430, 768 and 1440. The local suite checks translation priority, home navigation, saved visits, share previews, calendar, map hit areas and dark heading contrast. Use device emulation separately from physical iPhone testing.
