@@ -17,7 +17,7 @@ const copy={
 } as const;
 import {drafts,parseDrafts,entries,parseBackup,mergeRecords,backup,restore,type Entry} from './journal.ts';
 export {entries,parseBackup} from './journal.ts';
-export const conflictText={ko:'다른 탭에서 변경됐습니다. 새로고침해 주세요.',en:'Changed in another tab. Reload first.',ja:'別タブで変更されました。再読み込みしてください。',es:'Cambios en otra pestaña. Vuelve a cargar.'};
+import {conflictText} from './journal.ts';
 export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:TranslationMap,open:(e:CultureEvent)=>void){
  const [heading,visited,rate,memo,folder,save,remove,total,next,ending,exportText,importText,replace,error,local,pick]=copy[lang];
  const box=el('details','profile'),body=el('div','journal');
@@ -31,7 +31,7 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
  en:['Undo deletion','Merge saved events, diary and visits (keep current)','Back up before restore','Draft'],
  ja:['削除を取り消す','保存・記録・予定を統合（現在の内容を優先）','復元前にバックアップ','下書き'],
  es:['Deshacer borrado','Unir favoritos, diario y visitas (priorizar actuales)','Copia antes de restaurar','Borrador']} as const)[lang];
- let deleted:Entry|undefined;
+ const trash:Entry[]=[];
  const [stats,last,revision,usage]=({ko:['통계','최근 백업 요청','이전 기록','기기 저장소 사용량'],en:['Stats','Last export requested','Earlier entry','Device storage used'],ja:['統計','最終出力リクエスト','前の記録','保存容量'],es:['Resumen','Última exportación solicitada','Registro anterior','Espacio usado']} as const)[lang];
  let term='',facet='';
  const [rename,annual,search,settings]=({ko:['폴더 이름 변경','연간 요약','기록 검색','백업 및 복원'],en:['Rename folder','Year in review','Search entries','Backup and restore'],ja:['フォルダ名を変更','年間まとめ','記録を検索','バックアップと復元'],es:['Renombrar carpeta','Resumen anual','Buscar entradas','Copia y restauración']} as const)[lang];
@@ -76,7 +76,9 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    const selector=el('select');selector.setAttribute('aria-label',pick);selector.append(new Option(pick,''));
    for(const e of choices)selector.append(new Option(title(e),slug(e)));
    selector.value=selected;selector.onchange=()=>draw(selector.value);if(choices.length)body.append(selector);
-   if(deleted&&!records.some(r=>r.uid===deleted?.uid))body.append(button(undo,()=>{if(deleted&&store([deleted,...records])){deleted=undefined;draw();}},'undo-delete'));
+   for(const deleted of trash)if(!records.some(r=>r.uid===deleted.uid))body.append(button(undo+' · '+deleted.title,()=>{
+     if(store([deleted,...records])){trash.splice(trash.indexOf(deleted),1);draw();}
+   },'undo-delete'));
    try{for(const name of Object.keys(localStorage).filter(k=>k.startsWith('hiken:draft:'))){
      const row=entries([read(name)])[0];
      if(row&&name!==resume)body.append(button(draft+' · '+row.title,()=>draw(row.id,row.uid,name),'resume-draft'));
@@ -117,7 +119,7 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
          const history=entries(read('hiken:revisions')).filter(r=>r.uid!==record.uid);
          write('hiken:revisions',(rows.length===others.length?history:[record,...history]).slice(0,20));
        }
-       clear();deleted=rows.length===others.length?record:undefined;group=term=facet='';month=date.value.slice(0,7);draw();
+       clear();if(record&&rows.length===others.length){trash.unshift(record);trash.splice(10);}group=term=facet='';month=date.value.slice(0,7);draw();
      }
      form.onsubmit=ev=>{ev.preventDefault();commit([{...values(),revision:crypto.randomUUID(),date:date.value,stars:Number(stars.value),note:note.value.trim(),folder:tag.value.trim()},...others]);};
      if(record&&record.uid===entry.uid)form.append(button(remove,()=>{if(confirm(remove+'?'))commit(others);}));
@@ -176,7 +178,9 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
      try{
        if(item.size>6000000)throw Error();
        const raw=JSON.parse(await item.text());const data=parseBackup(raw),incoming=parseDrafts(raw.drafts);
-       if(confirm((mode.checked?merge:replace)+' ('+entries(data.journal).length+' / '+parseVisits(data.visits).length+')')){
+       const counts=[total, messages[lang].saved,revision,{ko:'즐겨찾는 장소',en:'Favorite places',ja:'お気に入りの会場',es:'Lugares favoritos'}[lang],include];
+       const sizes=[entries(data.journal).length,(data.saved as string[]|null)?.length||0,entries(data.revisions).length,(data.venues as string[]|null)?.length||0,incoming.length];
+       if(confirm([mode.checked?merge:replace,...counts.map((name,i)=>name+' · '+sizes[i])].join('\n'))){
          if(prior.checked)download.click();restore(mode.checked?mergeRecords(backup(),data):data,incoming);location.replace('/?saved=1');
        }
      }catch{alert(error);}
@@ -184,7 +188,7 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    const download=button(exportText,()=>{
      let optional:Entry[]|undefined;
      try{if(includeDrafts.checked)optional=parseDrafts(drafts());}catch{alert(error);return;}
-     const blob=new Blob([JSON.stringify({version:'hiken-1',data:backup(),drafts:optional})],{type:'application/json'});
+     const blob=new Blob([JSON.stringify({version:'hiken-2',data:backup(),drafts:optional})],{type:'application/json'});
      if(blob.size>6000000){alert(error);return;}
      const a=el('a');a.href=URL.createObjectURL(blob);
      a.download='hiken-personal-'+today+'.json';a.click();write('hiken:backup-at',Date.now());stamp();setTimeout(()=>URL.revokeObjectURL(a.href),5000);

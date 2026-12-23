@@ -623,7 +623,7 @@ button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,su
 :root.dark{color-scheme:dark;--surface:#192d28;--ink:#f4f3e9;--paper:#223934;--muted:#baccc4;--green:#a8e1c9;--accent:#ffb48d;--line:#436056;background:#10211e;color:var(--ink)}
 .dark :is(header,footer,dialog,.detail-actions,.detail-dialog .close,.search,.dock,.event-card,.map-board,.map-panel,.translation-status,.state,.hero-copy input,.card-body,button,select,input,.badge,.primary,.calendar,.map-link,.date-chip,.quick button,.category){background:var(--surface);color:var(--ink);border-color:var(--line)}
 .dark :is(h1,h2,h3,strong,small,p,span,dt,dd,a,label,summary,.hero .intro,.pick small,.shelf-tabs button,.map-event small,.nav-links button,.section-bar select,.date-chip){color:var(--ink)}
-.dark :is(.notice,.muted,.venue,.dates,.translation-pending,.stats,.calendar-export,.translation-grid>*,.translation-panel,.translation-status summary){background:var(--paper);color:var(--ink)}
+.dark :is(.notice,.muted,.venue,.dates,.translation-pending,.stats,.calendar-export,.translation-status summary){background:var(--paper);color:var(--ink)}
 .dark :is(.primary,button.active,button[aria-pressed=true],button[aria-current],.nav-active,.day.selected){background:#286958;color:#fff}
 .dark .hero-feature{box-shadow:none}
 .dark .eyebrow,.dark .end-badge{color:var(--accent)}

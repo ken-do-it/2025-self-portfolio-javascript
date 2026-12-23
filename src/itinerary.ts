@@ -1,4 +1,4 @@
-import {conflictText} from './profile.ts';
+import {conflictText} from './journal.ts';
 import {saveImage,costLabel} from './plan-export.ts';
 import {routeMap} from './route-map.ts';
 

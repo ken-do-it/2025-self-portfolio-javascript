@@ -1,8 +1,8 @@
-import {compare} from './compare.ts';
+
 import {priceRank} from './pricing.ts';
 import {autocomplete} from './autocomplete.ts';
-import {hoursOn} from './hours.ts';
-import {profile,entries} from './profile.ts';
+import {showHealth} from './health.ts';
+import {entries} from './journal.ts';
 import {collectionsPanel} from './collections.ts';
 import {attachPlan} from './detail-plan.ts';
 import {afterMinute,visitDay,visitWindow} from './query.ts';
@@ -112,6 +112,7 @@ function showDetail(event: CultureEvent) {
   const related=events.filter(e=>e.id!==event.id && e.district===event.district && e.end>=day).sort((a,b)=>Number(b.place===event.place)-Number(a.place===event.place)).slice(0,3)
     .map(e=>({title:displayEvent(e,translations.get(e.id)).title,open:()=>showDetail(e)}));
   const dialog=showEventDetail(event,locale,translations.get(event.id),related);
+  if(updated)dialog.querySelector('.program')?.after(el('small','muted',t().updated+' · '+new Date(updated).toLocaleString(locale,{timeZone:'Asia/Seoul'})+' KST'));
   const index=currentList.findIndex(row=>row.id===event.id);
   if(index>=0&&!homeMode&&view==='list'){
     const nav=el('nav','event-pager');
@@ -210,7 +211,18 @@ function renderResults() {
       if(node instanceof HTMLDetailsElement)node.open=true;
       node?.scrollIntoView({block:'start'});node?.setAttribute('tabindex','-1');node?.focus({preventScroll:true});
     })));
-    host.append(navigation,profile(events,saved,locale,translations,showDetail));
+    const pendingDiary=el('div','profile',t().loading);
+    let waitingVisit:Event|undefined;
+    pendingDiary.addEventListener('record-visit',e=>waitingVisit=e);
+    host.append(navigation,pendingDiary);
+    void import('./profile.ts').then(({profile})=>{
+      if(!pendingDiary.isConnected)return;
+      const diary=profile(events,saved,locale,translations,showDetail);
+      const open=pendingDiary===document.activeElement;
+      pendingDiary.replaceWith(diary);
+      if(waitingVisit)diary.dispatchEvent(waitingVisit);
+      else if(open){diary.open=true;diary.querySelector('summary')?.focus();}
+    }).catch(()=>pendingDiary.replaceWith(button(t().retry,()=>renderResults())));
     host.append(itinerary(events,saved,locale,translations,visitWindow(filters,now),filters.district));
     const ended=result.filter(e=>e.end<now);
     const current=result.filter(e=>e.end>=now);
@@ -315,7 +327,19 @@ function renderResults() {
   const visited=new Set(entries(read('hiken:journal')).filter(row=>row.date).map(row=>row.id));
   const after=afterMinute(filters.query),windowDates=visitWindow(filters,now);
   const shown=result.slice((page-1)*12,page*12);
-  shown.forEach(e => grid.append(eventCard(e, locale, translations, saved, bookmark, showDetail,visitDay(e,filters,now,windowDates,after),visited.has(slug(e)),after,windowDates.until))); host.append(grid);compare(host,grid,shown,events,locale,translations,showDetail);
+  shown.forEach(e => grid.append(eventCard(e, locale, translations, saved, bookmark, showDetail,visitDay(e,filters,now,windowDates,after),visited.has(slug(e)),after,windowDates.until))); host.append(grid);
+  const needle=filters.query.trim().toLowerCase();
+  if(needle)for(const link of grid.querySelectorAll('h3 a,.venue')){
+    const text=link.textContent||'',at=text.toLowerCase().indexOf(needle);
+    if(at>=0)link.replaceChildren(text.slice(0,at),el('mark','',text.slice(at,at+needle.length)),text.slice(at+needle.length));
+  }
+  void import('./compare.ts').then(({compare})=>{if(grid.isConnected)compare(host,grid,shown,events,locale,translations,showDetail,ids=>{
+    const combined=new Set([...saved,...ids]);
+    if(combined.size>500){alert(x().saveLimit);return false;}
+    write('hiken:saved',[...combined]);
+    if(storageFailed){alert(t().storage);return false;}
+    ids.forEach(id=>saved.add(id));render();return true;
+  });}).catch(()=>{if(grid.isConnected)host.append(button(t().retry,()=>renderResults()));});
   if (pages > 1) {
     const nav = el('nav', 'pagination'); nav.setAttribute('aria-label', t().page);
     const prev = button(`← ${t().previous}`, () => { page--; syncUrl(true);renderResults(); focusResults(); }); prev.disabled = page === 1;
@@ -436,53 +460,7 @@ function render() {
   if (filters.date) discover.append(button(formatted(filters.date) + (filters.until && filters.until !== filters.date ? ' – ' + formatted(filters.until) : '') + ' ×', () => chooseDate(''), 'date-chip'));
   discover.append(bar, results); main.append(discover);
   const footer = el('footer', 'shell footer'); const source = el('a', '', `${t().source} ↗`); source.href = 'https://data.seoul.go.kr/dataList/OA-23041/S/1/datasetView.do'; source.target = '_blank'; source.rel = 'noopener noreferrer';
-  if(locale!=='ko' && current.length){
-    const byField=el('details','field-coverage');
-    byField.append(el('summary','', {en:'Translation by field',ja:'項目別の翻訳',es:'Traducción por campo'}[locale]));
-    for(const [field,title] of [['title',{en:'Title',ja:'タイトル',es:'Título'}[locale]],['place',t().place],['time',x().time],['description',x().description]] as const){
-      const rows=current.filter(e=>e[field]);
-      const n=rows.filter(e=>!/[가-힣]/.test(e[field]!)||translations.get(e.id)?.[field]).length;
-      const progress=el('progress');progress.max=Math.max(1,rows.length);progress.value=n;
-      progress.setAttribute('aria-label',title);
-      byField.append(el('p','',title+' · '+n+' / '+rows.length),progress);
-    }
-    footer.append(byField);
-    const ready=current.filter(e=>translationComplete(e,translations.get(e.id))).length;
-    footer.append(el('p','muted',{en:'Ready on screen including glossary · Database counts below',ja:'用語集を含む表示可能件数 · 下記は保存済みの件数',es:'Disponibles con glosario · Abajo se muestran los datos guardados'}[locale]+' · '+ready+' / '+current.length));
-  }
-  if(updated&&!error){
-    const [name,active,check,partialLabel]={
-      ko:['서비스 상태','진행·예정 행사','시간 확인 필요','일부 원본 행 제외'],
-      en:['Service status','Current and upcoming','Check hours','Some source rows excluded'],
-      ja:['サービス状況','開催中・予定','時間要確認','一部の元データを除外'],
-      es:['Estado del servicio','Eventos actuales y próximos','Horario por confirmar','Algunos registros excluidos']
-    }[locale] as [string,string,string,string];
-    const panel=el('details','health');
-    panel.append(el('summary','',name),el('p','',t().updated+' · '+new Date(updated).toLocaleString(locale,{timeZone:'Asia/Seoul'})+' KST'),
-      el('p','',active+' · '+current.length),el('p','',check+' · '+current.filter(e=>hoursOn(e,e.start>today?e.start:today).start===undefined).length));
-    const missing={ko:'지도 좌표 없음',en:'No coordinates',ja:'座標なし',es:'Sin coordenadas'}[locale];
-    panel.append(el('p','',missing+' · '+current.filter(e=>e.latitude===undefined||e.longitude===undefined).length));
-    if(locale!=='ko'){
-      const pending=current.filter(e=>!translationComplete(e,translations.get(e.id)));
-      const list=el('details','pending-events');
-      list.append(el('summary','',translationCopy[locale].pending+' · '+pending.length));
-      let offset=0;
-      function append(){
-        more.remove();
-        for(const row of pending.slice(offset,offset+10)){
-          const fields=translations.get(row.id);
-          list.append(button(displayEvent(row,fields).title+' · '+(fields?.title?x().description:t().detail),()=>showDetail(row)));
-        }
-        offset+=10;if(offset<pending.length)list.append(more);
-      }
-      const more=button('＋ 10',append);
-      list.ontoggle=()=>{if(list.open&&!offset)append();};
-      panel.append(list);
-    }
-    if(stale||offline)panel.append(el('p','',offline?x().offline:x().stale));
-    if(partial)panel.append(el('p','',partialLabel));
-    footer.append(panel);
-  }
+  showHealth(footer,locale,current,translations,today,error?'':updated,stale,offline,partial,showDetail);
   footer.append(translationStatusPanel(locale), el('strong', '', t().footer), source, el('p', '', translationCopy[locale].note), el('p', '', translationCopy[locale].privacy), el('small', '', `© ${new Date().getFullYear()} Hiken · Seoul · ${x().sourceNote}`));
   const feedback = el('div','feedback'); feedback.id='feedback'; feedback.setAttribute('role','status');
   const dock = el('nav','dock');

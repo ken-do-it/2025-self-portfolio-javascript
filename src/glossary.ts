@@ -2,6 +2,12 @@ import {normalizeTime} from './hours.ts';
 import type { TargetLanguage } from './translations.ts';
 
 const terms:Record<string,[string,string,string]>={
+  '마포아트센터':['Mapo Art Center','麻浦アートセンター','Centro de Arte de Mapo'],
+  '서울시립 사진미술관':['Photography Seoul Museum of Art','ソウル市立写真美術館','Museo de Fotografía de Seúl'],
+  '서울로봇인공지능과학관':['Seoul Robot & AI Museum','ソウルロボット人工知能科学館','Museo de Robótica e IA de Seúl'],
+  '서울시립 북서울미술관':['Buk-Seoul Museum of Art','ソウル市立北ソウル美術館','Museo de Arte del Norte de Seúl'],
+  '초등학생 이상':['Elementary school age and up','小学生以上','Desde primaria'],
+  '사전예약 필수':['Advance booking required','事前予約必須','Reserva previa obligatoria'],
   '현장 접수':['On-site registration','当日受付','Inscripción presencial'],
   '선착순':['First come, first served','先着順','Por orden de llegada'],
   '관람료 무료':['Free admission','入場無料','Entrada gratuita'],
@@ -18,7 +24,6 @@ const terms:Record<string,[string,string,string]>={
   '서울문화재단':['Seoul Foundation for Arts and Culture','ソウル文化財団','Fundación de Artes y Cultura de Seúl'],
   '국립극장':['National Theater of Korea','韓国国立劇場','Teatro Nacional de Corea'],
   '전연령':['All ages','全年齢','Todas las edades'],
-  '사전예약 필수':['Advance booking required','事前予約必須','Reserva previa obligatoria'],
   '서울시청':['Seoul City Hall','ソウル市庁','Ayuntamiento de Seúl'],
   '서울식물원':['Seoul Botanic Park','ソウル植物園','Jardín Botánico de Seúl'],
   '서울시립과학관':['Seoul Science Center','ソウル市立科学館','Museo de Ciencias de Seúl'],
@@ -55,6 +60,10 @@ export function glossary(text:string,language:TargetLanguage){
   if(range&&/[가-힣]/.test(normalized))return range[1]+' – '+range[2];
   const last=schedule.match(/^입장\s*마감\s*:?\s*((?:[01]\d|2[0-3]):[0-5]\d)$/);
   if(last)return ['Last entry ','最終入場 ','Último acceso '][i]!+last[1];
+  const seat=normalized.match(/^전석\s*(\d{1,3}(?:,\d{3})*|\d+)\s*원$/);
+  if(seat)return ['All seats ','全席 ','Todas las localidades '][i]!+seat[1]+[' KRW','ウォン',' KRW'][i]!;
+  const age=normalized.match(/^만\s*(\d{1,2})세\s*이상$/);
+  if(age)return ['Ages '+age[1]+'+',age[1]+'歳以上','A partir de '+age[1]+' años'][i];
   const adult=normalized.match(/^성인\s*(\d{1,3}(?:,\d{3})*|\d+)\s*원$/);
   if(adult)return ['Adults ','大人 ','Adultos '][i]!+adult[1]+[' KRW','ウォン',' KRW'][i]!;
   const floor=normalized.match(/^(.+?)\s+([1-9]\d?)층$/);

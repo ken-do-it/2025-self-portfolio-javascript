@@ -17,8 +17,8 @@ import type { Translation } from './translations.ts';
 
 export function summary(e:CultureEvent,l:Locale){
  const period=[...new Set([e.start,e.end])].map(d=>formatEventDate(d,l)).join(' – ');
- const info=[e.place,period,e.time,e.free?messages[l].free:e.fee,e.audience].filter(Boolean);
- return {ko:'행사 정보 요약',en:'Event at a glance',ja:'イベント概要',es:'Resumen del evento'}[l]+' · '+info.join(' · ');
+ const info=[messages[l][e.category],e.place,period,e.time,e.free?messages[l].free:e.fee,e.audience].filter(Boolean);
+ return {ko:'제공된 정보로 구성한 안내',en:'Based on supplied event details',ja:'提供情報に基づく概要',es:'Resumen basado en los datos disponibles'}[l]+'\n'+info.join(' · ');
 }
 
 export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: Translation = {}, nearby: {title:string; open:()=>void}[] = []) {
@@ -40,7 +40,11 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   dialog.append(el('span', 'badge', t()[e.category]));
   if(e.free)dialog.append(el('span','badge free',t().free));
   if(hours(e).booking)dialog.append(el('span','badge end-badge',hourLabels[locale].book));
-  dialog.append(heading);
+  const facts=el('div','detail-facts');
+  const where=el('span','',e.place);
+  facts.append(el('strong','',formatted(e.start)+(e.end===e.start?'':' – '+formatted(e.end))),where,
+    el('span','',feeText(e,locale)+' · '+reservation(e,locale)));
+  dialog.append(heading,facts);
   const dl = el('dl');
   const values = { place: el('dd', '', e.place), fee: el('dd', '', e.fee || t().unknown), audience: el('dd', '', e.audience || t().unknown), time: el('dd', '', e.time || t().unknown) };
   dl.append(el('dt', '', t().period), el('dd', '', e.start === e.end ? formatted(e.start) : `${formatted(e.start)} — ${formatted(e.end)}`));
@@ -58,7 +62,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
     const update = () => {
       const fields = showingTranslation ? translated : {};
       const display = displayEvent(e, fields);
-      heading.textContent = display.title; heading.lang = fields.title !== undefined ? locale : 'ko';
+      where.textContent=display.place;where.lang=fields.place?locale:'ko';heading.textContent = display.title; heading.lang = fields.title !== undefined ? locale : 'ko';
       description.textContent = display.description || summary(display,showingTranslation?locale:'ko'); description.lang = fields.description !== undefined || (!display.description && showingTranslation) ? locale : 'ko';
       for (const key of ['time', 'fee', 'place', 'audience'] as const) {
         values[key].textContent = display[key] || t().unknown;
@@ -69,11 +73,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
     };
     const translate = button(x().original, () => { showingTranslation = !showingTranslation; update(); }, 'translate-button');
     update();
-    heading.after(translate,translateStatus);
-    if(initialFields.title && initialFields.title!==e.title){
-      const original=el('p','muted',e.title);original.lang='ko';heading.after(original);
-      translate.addEventListener('click',()=>{original.hidden=!showingTranslation;});
-    }
+    facts.after(translate,translateStatus);
     dialog.append(el('p','muted',translationCopy[locale].notice));
     // Reading a stored translation never consumes the provider's translation quota.
     if(!translationComplete(e,initialFields))void (async () => {
@@ -154,7 +154,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
       if(section){section.tabIndex=-1;section.focus();section.scrollIntoView({block:'center'});}
     }));
   }
-  heading.after(jump);
+  (dialog.querySelector('.detail-facts')||heading).after(jump);
   dialog.append(actions);
   dialog.addEventListener('close', () => { controller.abort(); dialog.remove(); });
   dialog.addEventListener('click', ev => { if (ev.target === dialog) { const r = dialog.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) dialog.close(); } });

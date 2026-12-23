@@ -9,13 +9,23 @@ export function entries(raw:unknown):Entry[]{
    ['performance','exhibition','festival'].includes(row.category)&&Number.isInteger(row.stars)&&row.stars>=0&&row.stars<=5&&
    (!row.date||dateKey(row.date)===row.date)).map(row=>({...row,uid:row.uid||row.id+'-'+row.date}));
 }
-const keys=['saved','journal','visits','recent','hidden','omit','topic','weekend','searches','searchNames','queries','locale','compact','dark'];
+const legacy=['saved','journal','visits','recent','hidden','omit','topic','weekend','searches','searchNames','queries','locale','compact','dark'];
+const keys=[...legacy,'venues','revisions','compare'];
 export function parseBackup(raw:unknown){
- if(!raw||typeof raw!=='object'||!('version' in raw)||raw.version!=='hiken-1'||!('data' in raw)||!raw.data||typeof raw.data!=='object')throw Error();
+ if(!raw||typeof raw!=='object'||!('version' in raw)||(raw.version!=='hiken-1'&&raw.version!=='hiken-2')||!('data' in raw)||!raw.data||typeof raw.data!=='object')throw Error();
  const data=raw.data as Record<string,unknown>;
- if(Object.keys(data).some(k=>!keys.includes(k))||!keys.every(k=>Object.hasOwn(data,k)))throw Error();
+ if(Object.keys(data).some(k=>!keys.includes(k))||!(raw.version==='hiken-1'?legacy:keys).every(k=>Object.hasOwn(data,k)))throw Error();
  for(const k of keys){
+   if(!Object.hasOwn(data,k))continue;
    const v=data[k];if(v===null)continue;
+   if(k==='venues'||k==='compare'){
+     if(!Array.isArray(v)||v.length>(k==='venues'?100:3)||v.some(s=>typeof s!=='string'||!s.trim()||s.length>2000)||new Set(v).size!==v.length)throw Error();
+     continue;
+   }
+   if(k==='revisions'){
+     if(!Array.isArray(v)||v.length>20||entries(v).length!==v.length)throw Error();
+     continue;
+   }
    if(k==='journal'||k==='visits'){
      const parsed=k==='journal'?entries(v):parseVisits(v);
      if(!Array.isArray(v)||parsed.length!==v.length)throw Error();
@@ -45,6 +55,7 @@ export function restore(data:Record<string,unknown>,incoming:Entry[]=[]){
  const before=backup();
  function apply(values:Record<string,unknown>){
    for(const k of keys){
+     if(!Object.hasOwn(values,k))continue;
      const name='hiken:'+k;
      if(values[k]===null)localStorage.removeItem(name);
      else localStorage.setItem(name,JSON.stringify(values[k]));
@@ -67,5 +78,10 @@ export function mergeRecords(before:Record<string,unknown>,incoming:Record<strin
  const saved=[...new Set([...(before.saved as string[]||[]),...(incoming.saved as string[]||[])])];
  for(const row of entries(incoming.journal))if(!journal.some(a=>a.uid===row.uid))journal.push(row);
  for(const row of parseVisits(incoming.visits))if(!visits.some(a=>a.id===row.id&&a.date===row.date&&a.time===row.time))visits.push(row);
- return parseBackup({version:'hiken-1',data:{...before,journal,visits,saved}});
+ const union=(key:string)=>[...new Set([...(before[key] as string[]||[]),...(incoming[key] as string[]||[])])];
+ const revisions=entries(before.revisions);
+ for(const row of entries(incoming.revisions))if(!revisions.some(a=>a.uid===row.uid))revisions.push(row);
+ return parseBackup({version:'hiken-1',data:{...before,journal,visits,saved,venues:union('venues'),compare:union('compare'),revisions}});
 }
+
+export const conflictText={ko:'다른 탭에서 변경됐습니다. 새로고침해 주세요.',en:'Changed in another tab. Reload first.',ja:'別タブで変更されました。再読み込みしてください。',es:'Cambios en otra pestaña. Vuelve a cargar.'};

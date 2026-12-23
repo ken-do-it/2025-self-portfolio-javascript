@@ -35,7 +35,7 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         if(lang!=='ko')assert.equal(await first('.pick strong').getAttribute('lang'),lang);
         await click('.topics summary');await click('.topics button');
         if(width<700){
-          const gap=await p.evaluate(()=>document.querySelector('.shelf').getBoundingClientRect().top-document.querySelector('.quick').getBoundingClientRect().bottom);
+          const gap=await p.evaluate(()=>document.querySelector('.shelf').getBoundingClientRect().top-Math.max(...Array.from(document.querySelectorAll('.hero .quick,.hero-feature')).map(n=>n.getBoundingClientRect().bottom)));
           assert.ok(gap<80,'gap '+gap);
         }
         const name=await first('.pick strong').textContent();
@@ -43,7 +43,7 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         assert.notEqual(await first('.pick strong').textContent(),name);
         await click('.shelf>button:last-child');
         await click('.pick');await visible('dialog[open]');
-        await visible('.visit-picker');assert.equal(await p.locator('.visit-picker select:not([hidden]):not(:has(option))').count(),0);await fit();await click('.save-detail');await visible('.save-detail[aria-pressed=true]');
+        await visible('.detail-facts');await visible('.visit-picker');assert.equal(await p.locator('.visit-picker select:not([hidden]):not(:has(option))').count(),0);await fit();await click('.save-detail');await visible('.save-detail[aria-pressed=true]');
         await p.goBack({waitUntil:'commit'});await first('.detail-dialog').waitFor({state:'detached'});
         await click('.shelf-tabs button:last-child');await visible('.pick');
         await click('.clear-recent');assert.equal(await p.locator('.pick').count(),0);
@@ -97,10 +97,20 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
           for(let n=1;n<=3;n++)await click('.event-card:nth-child('+n+') .compare-toggle');
           await click('.compare-open');await visible('.compare-columns');
           assert.equal(await p.locator('.compare-columns section').count(),3);
+          if(width<=760){
+            const panel=first('.compare-columns');
+            assert.ok(await panel.evaluate(n=>n.clientWidth>=innerWidth-44),'narrow comparison');
+            await click('.compare-pages button:last-child');
+            await visible('.compare-pages button:last-child[aria-current=true]');
+            assert.ok(await first('.compare-columns section:last-child').evaluate(n=>n.scrollWidth<=n.clientWidth+1),'comparison overflow');
+            await fit();
+          }
+          if(process.env.HIKEN_SCREENSHOTS)await p.screenshot({path:'.cache/compare-'+engine.name()+'-'+width+'-'+lang+'.png'});
           await click('.compare-dialog .close');await click('.compare-strip button:last-child');
         }
         await click(width<=700?'.dock button:nth-child(3)':'.view-toggle button:last-child');
         await visible('.map-board g');await fit();
+        await click('.venue-near');await first('.radius').selectOption('2');await fit();await click('.locate');
         assert.ok(await p.locator('.venue-card').count()<=20);
         await click('.zoom-in');await visible('.map-frame.large');
         await click('.zoom button:first-of-type');await visible('.map-frame.normal');await click('.zoom-in');await click('.zoom-reset');await visible('.map-frame.normal');

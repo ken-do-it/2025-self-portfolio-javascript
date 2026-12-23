@@ -13,6 +13,12 @@ export const sourceHash = (text: string, locale: TargetLanguage) => createHash('
 export function syncArguments(payload: Payload, today = seoulToday()) {
   const soon=addDays(today,3), tomorrow=addDays(today,1), last=weekend(today).until;
   const hashes=new Map<string,string>();
+  const known=new Map<string,string|null>();
+  function local(text:string,locale:TargetLanguage){
+    const key=locale+text;
+    if(!known.has(key))known.set(key,glossary(text,locale) ?? (/[가-힣]/.test(text)?null:text));
+    return known.get(key)!;
+  }
   function hash(text:string,locale:TargetLanguage){
     const key=locale+text;
     if(!hashes.has(key))hashes.set(key,sourceHash(text,locale));
@@ -23,7 +29,7 @@ export function syncArguments(payload: Payload, today = seoulToday()) {
     p_jobs: payload.events.filter(event => event.end >= today).flatMap(event => (['en', 'ja', 'es'] as const).flatMap(locale => translationFields.map(field => {
       const text = event[field] || '';
       return { event_key: eventKey(event.id), locale, field, source_hash: hash(text, locale), source_text: text,
-        translated_text: glossary(text,locale) ?? (/[가-힣]/.test(text) ? null : text),
+        translated_text: local(text,locale),
         priority: field === 'title' || (field==='place' && (event.end<=soon || (event.start>=today&&event.start<=last&&event.end<=addDays(last,2)))) ||
           (field==='time' && (event.end<=tomorrow || (event.start>=today && event.start<=tomorrow && event.end<=soon))) ? 0 : 1 };
     }))),
@@ -38,7 +44,7 @@ export function matchTranslations(events: CultureEvent[], locale: TargetLanguage
     if (!row || typeof row.id !== 'string' || !translationFields.includes(row.field) || typeof row.text !== 'string' || row.text.length > 16000) continue;
     const event = sources.get(row.id), field = row.field as TranslationField;
     // A changed source field must never show its old translation, even between syncs.
-    if (!event || row.source_hash !== sourceHash(event[field] || '', locale)) continue;
+    if (!event || !row.text.trim() || (/[가-힣]/.test(row.text)&&row.text.trim()===event[field]?.trim()) || row.source_hash !== sourceHash(event[field] || '', locale)) continue;
     const fields = result.get(row.id) || {};
     fields[field] = row.text; result.set(row.id, fields);
   }

@@ -19,7 +19,7 @@ worker.addEventListener('fetch', event => {
       const hit=await cache.match(url.pathname);
       if(hit)return hit;
       const res=await fetch(event.request);
-      if(res.ok)await cache.put(url.pathname,res.clone()).catch(()=>undefined);
+      if(res.ok && !res.redirected && /javascript/i.test(res.headers.get('Content-Type')||''))await cache.put(url.pathname,res.clone()).catch(()=>undefined);
       return res;
     })());
     return;

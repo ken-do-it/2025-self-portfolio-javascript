@@ -77,7 +77,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
     const btn=button('',()=>{
       if(places.has(key))places.delete(key);
       else if(places.size<100)places.add(key);else return;
-      write('hiken:venues',[...places]);paint();
+      write('hiken:venues',[...places]);paint();refreshPlaces();
       if(only.checked)draw(initial);
     },'venue-star');
     function paint(){
@@ -99,11 +99,12 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   const summary=el('div','area-summary');
   board.append(expand,summary);
   board.append(info,zoom,frame,keys,credit);
-  let origin=nearbyPosition && Date.now()-locatedAt<600000?nearbyPosition:undefined;
+  let center:CultureEvent|undefined;
+  let origin:Pick<GeolocationCoordinates,'latitude'|'longitude'>|undefined=nearbyPosition && Date.now()-locatedAt<600000?nearbyPosition:undefined;
   function scheduleExpiry(){
     clearTimeout(expiry);
     expiry=window.setTimeout(()=>{
-      origin=nearbyPosition=undefined;nearbyRadius=0;radius.value='0';
+      center=undefined;origin=nearbyPosition=undefined;nearbyRadius=0;radius.value='0';
       if(root.isConnected)draw(initial);
     },Math.max(0,locatedAt+600000-Date.now()));
   }
@@ -111,7 +112,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   const radius=el('select','radius');
   radius.setAttribute('aria-label',{ko:'직선거리 반경',en:'Radius',ja:'半径',es:'Radio'}[locale]);
   radius.append(new Option(messages[locale].all,'0'));
-  for(const n of [0.5,1,3,5])radius.append(new Option(n+' km',String(n)));
+  for(const n of [0.5,1,2,3,5])radius.append(new Option(n+' km',String(n)));
   radius.value=String(nearbyRadius);
   radius.onchange=()=>{nearbyRadius=Number(radius.value);draw(initial);};
   const nearLabels={
@@ -124,7 +125,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   const status=el('small');status.setAttribute('role','status');
   const locate=button(near,()=>{
     status.textContent='';
-    if(origin){nearbyPosition=origin=undefined;nearbyRadius=0;radius.value='0';locate.textContent=near;draw(initial);return;}
+    if(origin){center=undefined;nearbyPosition=origin=undefined;nearbyRadius=0;radius.value='0';locate.textContent=near;draw(initial);return;}
     if(!navigator.geolocation){status.textContent=denied;return;}
     locate.disabled=true;
     navigator.geolocation.getCurrentPosition(pos=>{
@@ -138,8 +139,24 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
     fold.textContent=messages[locale].list+(panel.hidden?' ＋':' −');
   }
   syncFold();
-  side.append(label,picker,locate,status,radius,fold,panel); root.append(board,side);
+  const manage=el('details','manage-venues');
+  function refreshPlaces(){
+    const title=el('summary','',starText+' · '+places.size);
+    manage.replaceChildren(title);
+    for(const key of places){
+      const [area,place]=key.split('|');
+      const venue=place&&events.find(e=>e.place.trim()===place&&e.district===area);
+      const name=venue?displayEvent(venue,translations.get(venue.id)).place:place||districtName(area!,locale);
+      manage.append(button('× '+name,()=>{
+        places.delete(key);write('hiken:venues',[...places]);refreshPlaces();draw(initial);
+      }));
+    }
+  }
+  manage.ontoggle=()=>{if(manage.open)refreshPlaces();};
+  refreshPlaces();
+  side.append(label,manage,picker,locate,status,radius,fold,panel); root.append(board,side);
   function draw(area:string) {
+    if(center)status.textContent='◎ '+displayEvent(center,translations.get(center.id)).place;
     radius.hidden=!origin;
     locate.textContent=origin?back:near;
     groups.clear();
@@ -202,7 +219,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
       panel.setAttribute('aria-label',messages[locale].results+' · '+list.length);
       map.querySelectorAll('[aria-pressed]').forEach(g=>g.removeAttribute('aria-pressed'));
       if(!list.length&&origin&&nearbyRadius){
-        const wider=[1,3,5].find(n=>n>nearbyRadius)||0;
+        const wider=[1,2,3,5].find(n=>n>nearbyRadius)||0;
         panel.append(button('↗ '+(wider?wider+' km':messages[locale].all),()=>{nearbyRadius=wider;radius.value=String(wider);draw(area);},'expand-radius'));
       }
       if(!list.length)panel.append(el('p','muted',messages[locale].empty));
@@ -246,6 +263,14 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
           const name=displayEvent(e,translations.get(e.id)).place;
           const head=el('div','venue-group');head.append(favorite(e.district+'|'+e.place.trim(),name));
           if(group.length>1)head.append(button(String(group.length)+' ↗',()=>rows(group),'venue-only'));
+          if(e.latitude!==undefined&&e.longitude!==undefined){
+            const around={ko:'이 장소 주변',en:'Near this venue',ja:'会場周辺',es:'Cerca del recinto'}[locale];
+            head.append(button('◎ '+around,()=>{
+              clearTimeout(expiry);nearbyPosition=undefined;center=e;
+              origin={latitude:e.latitude!,longitude:e.longitude!};
+              nearbyRadius=1;radius.value='1';draw(area);radius.focus();
+            },'venue-near'));
+          }
           panel.append(head);
         }
         row.onfocus=row.onpointerenter=()=>{
@@ -274,7 +299,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
     } else {
       info.replaceChildren(button('← '+c.choose,()=>select('')),el('strong','',districtName(area,locale)+' · '+items.length));
       for(const p of dots) marker(p.x,p.y,String(p.events.length),[...new Set(p.events.map(e=>displayEvent(e,translations.get(e.id)).place))].join(' · ')+' · '+p.events.length,()=>{
-        rows(p.events);
+        panel.hidden=false;syncFold();rows(p.events);
         panel.querySelector('button')?.focus({preventScroll:true});
         panel.scrollIntoView({block:'nearest'});
       });

@@ -45,7 +45,7 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
  area.value=origin;
  for(let i=1;i<=7;i++)if(i!==6||lang!=='ko')option(topic,String(i-1),c[i]!);
  option(topic,'7',messages[lang].free);
- for(const n of [2,3,5,8])option(budget,String(n),n+' '+c[10]);
+ for(const n of [2,3,4,5,8])option(budget,String(n),n+' '+c[10]);
  budget.value='3';
  const [advanced,omit,meal,rest]={
   ko:['세부 조건','예약 필수 제외','첫 관람 후 45분 휴식','식사·휴식'],
@@ -84,7 +84,21 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
  amount.type='number';amount.min='0';amount.placeholder=money+' (KRW)';amount.setAttribute('aria-label',amount.placeholder);
  walk.type='checkbox';footLabel.append(walk,foot);
  amount.oninput=walk.onchange=()=>out.replaceChildren();
- form.append(style,toggle,amount,footLabel);
+ const period=el('select','course-period'),party=el('select','course-party');
+ const [when,people,move,share]=({
+   ko:['시간대|오전|오후|저녁','동행|가족|데이트|혼자|친구','앞으로 이동','코스 공유'],
+   en:['Time|Morning|Afternoon|Evening','Group|Family|Couple|Solo|Friends','Move earlier','Share route'],
+   ja:['時間帯|午前|午後|夜','同行者|家族|デート|一人|友人','前に移動','コースを共有'],
+   es:['Horario|Mañana|Tarde|Noche','Grupo|Familia|Pareja|Solo|Amigos','Adelantar','Compartir ruta']
+ } as const)[lang];
+ for(const [control,text] of [[period,when],[party,people]] as const){
+   const names=text.split('|');control.setAttribute('aria-label',names[0]!);
+   names.forEach((name,i)=>option(control,String(i),name));
+ }
+ period.onchange=()=>{time.value=['10:00','09:00','13:00','18:00'][period.selectedIndex]!;out.replaceChildren();};
+ time.addEventListener('input',()=>period.selectedIndex=0);
+ party.onchange=()=>out.replaceChildren();
+ form.append(style,toggle,amount,footLabel,period,party);
  box.append(el('summary','',c[0]),form,more,el('p','muted',advice),button(c[8],()=>{
    out.replaceChildren();
    if(!day.value||!day.validity.valid||!time.value)return;
@@ -97,12 +111,14 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
    const ratings=new Map(journal.slice().reverse().filter(r=>r.stars).map(r=>[r.id,r.stars]));
    if(style.value!==mode)out.append(el('p','muted',fallback));
    const affinity=new Map<string,number>();
+   const themes=[[],['exhibition','festival'],['performance','exhibition'],['exhibition'],['performance','festival']][party.selectedIndex]!;
+
    for(const row of journal)if(row.stars)for(const k of [row.category,row.district]){
       if(k)affinity.set(k,Math.max(-60,Math.min(60,(affinity.get(k)||0)+12*(row.stars-3))));
    }
    if(!amount.validity.valid){amount.reportValidity();return;}
    const cap=amount.value===''?undefined:Number(amount.value);
-   const plans=alternatives(candidates,day.value,start,Number(budget.value)*60,existing,Number(duration.value),Math.max(Number(buffer.value),style.value==='slow'?60:0),area.value,pause.checked,{mode,saved,ratings,visited,cap,affinity,walk:walk.checked});
+   const plans=alternatives(candidates,day.value,start,Number(budget.value)*60,existing,Number(duration.value),Math.max(Number(buffer.value),style.value==='slow'?60:0),area.value,pause.checked,{mode,saved,ratings,visited,cap,affinity,themes,walk:walk.checked});
    if(!plans.length){out.textContent=c[11];return;}
    for(const [i,{rows}] of plans.entries()){
      const panel=el('section','course-card');
@@ -132,6 +148,14 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
        const keep=button(v.time+' · '+lock,()=>{if(fixed.has(v))fixed.delete(v);else fixed.add(v);paint();},'lock-stop');
        keep.setAttribute('aria-pressed',String(fixed.has(v)));panel.append(keep);
        if(fixed.has(v))continue;
+       const prev=stops[k-1];
+       if(prev&&!fixed.has(prev)){
+         const order=chosen.slice();
+         [order[k-1],order[k]]=[order[k]!,order[k-1]!];
+         const ok=(!area.value||order[0]!.district===area.value)&&order.every((event,n)=>
+           fits(event,stops[n]!)&&(!n||distance(event,order[n-1]!)<=Math.min(5,walk.checked?Number(buffer.value)/15:5)));
+         if(ok)panel.append(button(v.time+' ↑ '+move,()=>{[prev.id,v.id]=[v.id,prev.id];paint();},'move-stop'));
+       }
        const swapWith=()=>{
        const swaps=candidates.filter(e=>e.latitude!==undefined&&e.longitude!==undefined&&!onlineOnly(e)&&
         (!area.value||k>0||e.district===area.value)&&!stops.some(s=>s.id===slug(e))&&!existing.some(s=>s.date===v.date&&s.id===slug(e))&&
@@ -144,6 +168,7 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
          panel.append(button(v.time+' · '+swap,()=>{run();paint();},'swap-stop'));
        }
      }
+     panel.append(button(share,()=>prompt(share,location.origin+'/?lang='+lang+'&saved=1#plan='+encodeURIComponent(JSON.stringify(rows.map(({id,date,time,duration})=>({id,date,time,duration}))))),'share-course'));
      if(replace.length)panel.append(button(renew,()=>{replace.forEach(run=>run());paint();},'renew-course'));
      }
      paint();out.append(panel);

@@ -11,13 +11,13 @@ export function onlineOnly(e:CultureEvent){
 }
 export const venueKey=(e:CultureEvent)=>e.latitude!==undefined&&e.longitude!==undefined
  ?e.latitude.toFixed(4)+','+e.longitude.toFixed(4):e.place;
-export type Preference={mode:string;saved:Set<string>;cap?:number;walk?:boolean;affinity?:Map<string,number>;visited?:Set<string>;ratings?:Map<string,number>};
+export type Preference={mode:string;saved:Set<string>;cap?:number;walk?:boolean;themes?:string[];affinity?:Map<string,number>;visited?:Set<string>;ratings?:Map<string,number>};
 export function penalty(e:CultureEvent,previous:CultureEvent[],pref?:Preference){
  const repeated=previous.some(p=>p.place&&p.place===e.place||venueKey(p)&&venueKey(p)===venueKey(e));
  const weight=pref?.mode==='free'&&!e.free||pref?.mode==='saved'&&!pref.saved.has(e.id)||pref?.mode==='mix'&&previous.some(p=>p.category===e.category);
  const rating=pref?.ratings?.get(slug(e))||0;
  const personal=pref?.mode==='taste'?-(pref.affinity?.get(e.category)||0)-(pref.affinity?.get(e.district)||0)+(pref.saved.has(e.id)?-50:0)+(rating? (3-rating)*45:0):0;
- return (repeated?120:0)+(weight?100:0)+personal+(rating&&rating<3?80:0)+(pref?.mode==='new'&&pref.visited?.has(slug(e))?150:0);
+ return (pref?.themes?.includes(e.category)?-18:0)+(repeated?120:0)+(weight?100:0)+personal+(rating&&rating<3?80:0)+(pref?.mode==='new'&&pref.visited?.has(slug(e))?150:0);
 }
 export function affordable(events:CultureEvent[],cap?:number){
  if(cap===undefined)return true;
