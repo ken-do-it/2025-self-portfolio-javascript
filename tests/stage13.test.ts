@@ -55,3 +55,10 @@ test('end of day unknown hours',()=>assert.deepEqual(slots({...e,time:''},day,da
 import {onlineOnly} from '../src/planner.ts';
 for(const [title,value] of [['온라인 북큐레이션',true],['비대면 수업',true],['온라인 사전예약',false],['온·오프라인',false]] as const)
  test(title,()=>assert.equal(onlineOnly({...e,title}),value));
+
+for(const title of ['[미래한강본부] 2026 한강플플 크리스마스 캔디케인','[삼각산금암미술관] 빚음, 이음: 손이 지나간 자리'])
+ test('Japanese title '+title,()=>{
+   assert.doesNotMatch(glossary(title,'ja')! ,/[가-힣]/);
+   assert.equal(glossary(title+' 2','ja'),undefined);
+   assert.equal(glossary(title,'es'),undefined);
+ });

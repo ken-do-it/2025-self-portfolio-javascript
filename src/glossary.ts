@@ -35,6 +35,10 @@ const terms:Record<string,[string,string,string]>={
 export function glossary(text:string,language:TargetLanguage){
   const normalized=text.trim().replace(/\s+/g,' ').replace(/사전\s*예약/g,'사전예약');
   const i={en:0,ja:1,es:2}[language];
+  if(language==='ja'){
+    if(normalized==='[미래한강본부] 2026 한강플플 크리스마스 캔디케인')return '[未来漢江本部] 2026 ハンガン・プルプル クリスマスキャンディケーン';
+    if(normalized==='[삼각산금암미술관] 빚음, 이음: 손이 지나간 자리')return '[三角山金岩美術館] 形づくる、つなぐ ― 手が触れた跡';
+  }
   if(Object.hasOwn(terms,normalized))return terms[normalized]?.[i];
   const schedule=normalizeTime(normalized);
   const range=schedule.match(/^([01]\d:\d\d|2[0-3]:\d\d)\s*[~–-]\s*([01]\d:\d\d|2[0-3]:\d\d)$/);
