@@ -1,21 +1,21 @@
-import {chromium,webkit,devices} from 'playwright';
+import {chromium,webkit,firefox,devices} from 'playwright';
 import assert from 'node:assert/strict';
 
 const [base='http://127.0.0.1:4173/',size='390',only]=process.argv.slice(2);
 const width=Number(size);
 const queries={ko:'무료 공연',en:'Free performance',ja:'無料 公演',es:'Gratis Espectáculos'};
-for(const engine of [chromium,webkit]){
+for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
   if(only && only!==engine.name())continue;
-  const browser=await engine.launch({executablePath:engine===webkit?process.env.WEBKIT_PATH:undefined});
+  const browser=await engine.launch({executablePath:engine===webkit?process.env.WEBKIT_PATH:engine===firefox?process.env.FIREFOX_PATH:undefined});
   try{
     await Promise.all(Object.entries(queries).map(async([lang,query])=>{
-      const p=await browser.newPage({...width<800?devices[engine===webkit?'iPhone 13':'Pixel 5']:{},
+      const p=await browser.newPage({...width<800&&engine!==firefox?devices[engine===webkit?'iPhone 13':'Pixel 5']:{},
         viewport:{width,height:width<380?650:840},locale:lang});
       const errors=[];
       p.on('pageerror',e=>errors.push(e.message));
-      p.setDefaultTimeout(13000);
+      p.setDefaultTimeout(22000);
       const first=s=>p.locator(s).first();
-      const click=s=>width<800?first(s).tap():first(s).click();
+      const click=s=>width<800&&engine!==firefox?first(s).tap():first(s).click();
       const visible=s=>first(s).waitFor();
       const fit=async()=>assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+p.url());
       try{
@@ -43,13 +43,13 @@ for(const engine of [chromium,webkit]){
         assert.notEqual(await first('.pick strong').textContent(),name);
         await click('.shelf>button:last-child');
         await click('.pick');await visible('dialog[open]');
-        await click('.save-detail');await visible('.save-detail[aria-pressed=true]');
+        await visible('.plan-detail');await fit();await click('.save-detail');await visible('.save-detail[aria-pressed=true]');
         await p.goBack({waitUntil:'commit'});await first('.detail-dialog').waitFor({state:'detached'});
         await click('.shelf-tabs button:last-child');await visible('.pick');
         await click('.clear-recent');assert.equal(await p.locator('.pick').count(),0);
         await click(width<=700?'.dock button:last-child':'.nav-links button:last-child');
         await visible('.bookmark[aria-pressed=true]');
-        await click('.add-visit');await visible('.visit');await fit();
+        await click('.course summary');await visible('.course-option select');await fit();await click('.course summary');await click('.add-visit');await visible('.visit');await fit();
         await click('.add-pause');assert.equal(await p.locator('.visit').count(),2);
         await click('.visit:last-of-type .remove-visit');await click('.route-map summary');await visible('.route-map svg');await fit();
         await first('.visit input[placeholder]').fill('private-test');

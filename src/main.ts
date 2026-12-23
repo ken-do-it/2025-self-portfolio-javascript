@@ -1,3 +1,6 @@
+import {collectionsPanel} from './collections.ts';
+import {attachPlan} from './detail-plan.ts';
+import {visitDay,visitWindow} from './query.ts';
 import {nearbyQuery,relevance} from './query.ts';
 import {filterPanel} from './filter-panel.ts';
 import {buildHero} from './hero.ts';
@@ -89,14 +92,19 @@ function bookmark(e: CultureEvent, b: HTMLButtonElement) {
 }
 function showDetail(event: CultureEvent) {
   const previousY=window.scrollY;
+  const opener=document.activeElement instanceof HTMLElement?document.activeElement:null;
+  const fromShelf=opener?.closest('.suggestion,.pick');
   recent=recentKeys(recent,slug(event)); write('hiken:recent',recent);
-  if(location.pathname.startsWith('/events/')) history.replaceState(history.state,'',pathFor(event,locale));
-  else history.pushState({detail:true},'',pathFor(event,locale));
+  const requested=visitDay(event,filters,seoulToday());
+  const date=requested&&(filters.date||visitWindow(filters,seoulToday()).until)?requested:'';
+  const path=pathFor(event,locale)+(date?(locale==='ko'?'?':'&')+'date='+date:'');
+  if(location.pathname.startsWith('/events/')) history.replaceState(history.state,'',path);
+  else history.pushState({detail:true},'',path);
   document.title = displayEvent(event,translations.get(event.id)).title + ' · Hiken';
   const day=seoulToday();
-  const related=events.filter(e=>e.id!==event.id && e.district===event.district && e.end>=day).slice(0,3)
+  const related=events.filter(e=>e.id!==event.id && e.district===event.district && e.end>=day).sort((a,b)=>Number(b.place===event.place)-Number(a.place===event.place)).slice(0,3)
     .map(e=>({title:displayEvent(e,translations.get(e.id)).title,open:()=>showDetail(e)}));
-  const dialog=showEventDetail(event,locale,translations.get(event.id),related);
+  const dialog=showEventDetail(event,locale,translations.get(event.id),related,requested);
   const fav=button('',()=>{
     bookmark(event,fav);
     sync();
@@ -117,9 +125,12 @@ function showDetail(event: CultureEvent) {
   }
   sync();
   dialog.querySelector('.detail-actions')?.prepend(fav);
+  attachPlan(dialog,event,requested,locale,()=>{if(filters.saved)renderResults();});
   dialog.addEventListener('close',()=>{
     if (!document.querySelector('dialog[open]')) {
       updateShelf();
+      const target=opener?.isConnected&&opener!==document.body?opener:fromShelf?document.querySelector<HTMLElement>('.shelf-tabs [aria-pressed=true]'):document.querySelector<HTMLElement>('.result-count');
+      target?.focus({preventScroll:true});
       window.scrollTo({top:previousY,behavior:'instant'});
       if(location.pathname.startsWith('/events/')){
         if(history.state?.detail) history.back();
@@ -157,7 +168,9 @@ function renderResults() {
   if (stale || offline) { const notice = el('div', 'notice', offline ? x().offline : x().stale); notice.append(button(x().refresh, () => void load())); host.append(notice); }
   if (locale !== 'ko'){
     const info=el('details','coverage');
-    info.append(el('summary','',translationUnavailable?x().translationError:'ⓘ '+{en:'Translation',ja:'翻訳について',es:'Traducción'}[locale]),el('p','',translationCopy[locale].coverage));host.append(info);
+    info.append(el('summary','',translationUnavailable?x().translationError:'ⓘ '+{en:'Translation',ja:'翻訳について',es:'Traducción'}[locale]),el('p','',translationCopy[locale].coverage));const menu=document.querySelector('.tool-menu');
+    menu?.querySelector('.coverage')?.remove();
+    (translationUnavailable||!menu?host:menu).append(info);
   }
   const available=filters.translated && locale!=='ko'?events.filter(e=>translationComplete(e,translations.get(e.id))):events;
   const now=seoulToday();
@@ -165,7 +178,7 @@ function renderResults() {
   const order = (a:CultureEvent, b:CultureEvent) => rank(a,b) || (sort === 'ending' ? a.end.localeCompare(b.end) : sort === 'newest' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start));
   let result = filterEvents(available, filters, saved, now, translations).sort(order);
   if(filters.saved){
-    host.append(itinerary(events,saved,locale,translations));
+    host.append(itinerary(events,saved,locale,translations,visitWindow(filters,now)));
     const ended=result.filter(e=>e.end<now);
     const current=result.filter(e=>e.end>=now);
     const endedTab=button(discovery[locale].ended+' · '+ended.length,()=>{showEnded=true;apply();},showEnded?'active':'');
@@ -181,7 +194,7 @@ function renderResults() {
     }
     host.append(tabs); result=showEnded?ended:current;
   }
-  const count = el('p', 'result-count', `${result.length.toLocaleString(locale)} ${t().count}`); count.setAttribute('role', 'status'); host.append(count);
+  const count = el('p', 'result-count', `${result.length.toLocaleString(locale)} ${t().count}`); count.tabIndex=-1; count.setAttribute('role', 'status'); host.append(count);
   if (view === 'calendar') renderCalendar(host, locale, filters.saved?available.filter(e=>(e.end<now)===showEnded):available, filters, saved, translations, month, renderResults, chooseDate);
   if(view==='map'){
     const modes=el('div','choices map-modes');
@@ -246,7 +259,8 @@ function renderResults() {
   }
   choices.forEach((name,i)=>modes.append(button(name,()=>{compact=i===1;write('hiken:compact',compact);paint();})));
   paint();host.append(modes); const pages = Math.ceil(result.length / 12); page = Math.min(page, pages); syncUrl();
-  result.slice((page - 1) * 12, page * 12).forEach(e => grid.append(eventCard(e, locale, translations, saved, bookmark, showDetail))); host.append(grid);
+  const startDay=visitWindow(filters,now).from;
+  result.slice((page - 1) * 12, page * 12).forEach(e => grid.append(eventCard(e, locale, translations, saved, bookmark, showDetail,startDay))); host.append(grid);
   if (pages > 1) {
     const nav = el('nav', 'pagination'); nav.setAttribute('aria-label', t().page);
     const prev = button(`← ${t().previous}`, () => { page--; syncUrl(true);renderResults(); focusResults(); }); prev.disabled = page === 1;
@@ -289,33 +303,20 @@ function render() {
   if (homeMode && !loading && !error) {
     const placeholder=el('div'); placeholder.id='shelf'; main.append(placeholder);
   }
-  const collections=el('section','collections');
-  const namesByLocale={
-    ko:['오늘의 서울','무료 문화생활','이번 주말','7일 안에 종료','7일 안에 시작','전체 행사 보기'],
-    en:['Today in Seoul','Free events','This weekend','Ending within 7 days','Starting within 7 days','Explore all'],
-    ja:['今日のソウル','無料イベント','今週末','7日以内に終了','7日以内に開始','すべて見る'],
-    es:['Hoy en Seúl','Eventos gratis','Este fin de semana','Terminan en 7 días','Empiezan en 7 días','Ver todos']
-  } as const;
-  const themes=['today','free','weekend','ending','starting',''] as const;
-  themes.forEach((theme,i)=>{
-    const b=button(namesByLocale[locale][i]!,()=>{
+  main.append(collectionsPanel(locale,(theme,name)=>{
       exploreMode();
-      filters={...parseState('').filters,query:theme==='ending'||theme==='starting'?namesByLocale[locale][i]!:''};
+      filters={...parseState('').filters,query:theme==='ending'||theme==='starting'?name:''};
       if(theme==='free')filters.free=true;
       if(theme==='today') filters.date=today;
       if(theme==='weekend')Object.assign(filters,weekend(today));
       view='list';sort=theme==='starting'?'starting':'ending';page=1;syncUrl(true);render();scrollTo(0,0);
-    });
-    b.append(el('span','',' ↗'));collections.append(b);
-  });
-  collections.append(button({ko:'문화 코스 만들기',en:'Plan a route',ja:'コース作成',es:'Crear ruta'}[locale],()=>{
+  },()=>{
     savedButton.click();const el=document.querySelector<HTMLDetailsElement>('.course');
     if(el){el.open=true;el.scrollIntoView({block:'center'});}
-  },'plan-route'));
-  main.append(collections);
+  }));
   const discover = el('section', 'discover'); discover.id = 'discover'; discover.tabIndex = -1;
   const search = el('form', 'search'); search.setAttribute('role', 'search');
-  const input = el('input'); input.type = 'search'; input.value = filters.query; input.placeholder = t().search; input.maxLength = 120; input.setAttribute('aria-label', t().search);
+  const input = el('input'); input.type = 'search'; input.value = filters.query; input.placeholder = {ko:'행사·장소 검색',en:'Event or place',ja:'イベント・場所',es:'Evento o lugar'}[locale]; input.maxLength = 120; input.setAttribute('aria-label', t().search);
   const suggestions = el('datalist'); suggestions.id='suggestions'; input.setAttribute('list',suggestions.id);
   const stored = read('hiken:queries');
   let queries = Array.isArray(stored) ? stored.filter((q):q is string=>typeof q==='string').slice(0,6) : [];
@@ -330,10 +331,10 @@ function render() {
   }
   suggest();
   let searchFrame=0;
-  input.addEventListener('input', () => { filters.query = input.value;
+  input.addEventListener('input', ev => { if((ev as InputEvent).isComposing)return; filters.query = input.value;
     cancelAnimationFrame(searchFrame);
     searchFrame=requestAnimationFrame(()=>{if(input.isConnected)apply(false);}); });
-  const submit = el('button', 'primary', `${t().searchButton} ↗`); submit.type = 'submit'; search.addEventListener('submit', ev => { ev.preventDefault(); filters.query = input.value.trim();
+  const submit = el('button', 'primary', `${t().searchButton} ↗`); submit.type = 'submit'; search.addEventListener('submit', ev => { ev.preventDefault(); cancelAnimationFrame(searchFrame); filters.query = input.value.trim();
     if(filters.query){queries=[...new Set([filters.query,...queries])].slice(0,6);write('hiken:queries',queries);suggest();}
     if(nearbyQuery(filters.query)){
       view='map';exploreMode();page=1;syncUrl(true);render();document.querySelector('#results')?.scrollIntoView();return;
@@ -367,11 +368,20 @@ function render() {
       filters=next;page=1;if(next.date)month=new Date(next.date.slice(0,7)+'-01T00:00:00Z');syncUrl(true);render();
     },reset);
   const results = el('div'); results.id = 'results'; copy.append(search,suggestions,clearQueries,quick,browse);
+  controls.querySelector('.open-filter')?.after(sortSelect);
   discover.append(tabs, controls);
   if (filters.date) discover.append(button(formatted(filters.date) + (filters.until && filters.until !== filters.date ? ' – ' + formatted(filters.until) : '') + ' ×', () => chooseDate(''), 'date-chip'));
   discover.append(bar, results); main.append(discover);
   const footer = el('footer', 'shell footer'); const source = el('a', '', `${t().source} ↗`); source.href = 'https://data.seoul.go.kr/dataList/OA-23041/S/1/datasetView.do'; source.target = '_blank'; source.rel = 'noopener noreferrer';
   if(locale!=='ko' && current.length){
+    const byField=el('details','field-coverage');
+    byField.append(el('summary','', {en:'Translation by field',ja:'項目別の翻訳',es:'Traducción por campo'}[locale]));
+    for(const [field,title] of [['title',{en:'Title',ja:'タイトル',es:'Título'}[locale]],['place',t().place],['time',x().time],['description',x().description]] as const){
+      const rows=current.filter(e=>e[field]);
+      const n=rows.filter(e=>!/[가-힣]/.test(e[field]!)||translations.get(e.id)?.[field]).length;
+      byField.append(el('p','',title+' · '+n+' / '+rows.length));
+    }
+    footer.append(byField);
     const ready=current.filter(e=>translationComplete(e,translations.get(e.id))).length;
     footer.append(el('p','muted',{en:'Ready on screen including glossary · Database counts below',ja:'用語集を含む表示可能件数 · 下記は保存済みの件数',es:'Disponibles con glosario · Abajo se muestran los datos guardados'}[locale]+' · '+ready+' / '+current.length));
   }
@@ -412,18 +422,20 @@ function render() {
 function usePayload(value: unknown, fromOffline = false): boolean {
   if (!value || typeof value !== 'object') return false;
   const p = value as Record<string, unknown>;
-  if (!Array.isArray(p.events) || !p.events.every(isCultureEvent) || typeof p.updatedAt !== 'string' || !Number.isFinite(Date.parse(p.updatedAt))) return false;
+  if (!Array.isArray(p.events) || !p.events.length || p.events.length>30000 || !p.events.every(isCultureEvent) || typeof p.updatedAt !== 'string' || !Number.isFinite(Date.parse(p.updatedAt))) return false;
   const age = Date.now() - Date.parse(p.updatedAt);
   if (age < -60_000 || age > 7 * 86400000) return false;
   events = p.events;
   if (!fromOffline && !p.stale && reconcileSaved(saved, events)) write('hiken:saved', [...saved]);
   translations = p.locale === locale && locale !== 'ko' ? readTranslations(p.translations) : new Map(); translationUnavailable = p.translationStatus === 'unavailable'; updated = p.updatedAt; partial = p.partial === true; stale = p.stale === true; offline = fromOffline; return true;
 }
+let request:AbortController|undefined;
 async function load() {
+  request?.abort();request=new AbortController();
   const version = ++loadVersion, requestedLocale = locale;
   loading = true; error = ''; renderResults();
   try {
-    const response = await fetch(`/api/getEvents?lang=${requestedLocale}`, { cache: 'no-cache', signal: AbortSignal.timeout(55_000), headers: { Accept: 'application/json' } });
+    const response = await fetch(`/api/getEvents?lang=${requestedLocale}`, { cache: 'no-cache', signal: AbortSignal.any([request.signal,AbortSignal.timeout(55_000)]), headers: { Accept: 'application/json' } });
     const data: unknown = await response.json();
     if (version !== loadVersion) return;
     if (!data || typeof data !== 'object') throw new Error('INVALID_DATA');
@@ -432,6 +444,7 @@ async function load() {
     if (!usePayload(payload)) throw new Error('INVALID_DATA');
     await offlineData(payload, requestedLocale).catch(() => undefined);
   } catch (e) {
+    if(version!==loadVersion)return;
     const cached = await offlineData(undefined, requestedLocale).catch(() => undefined);
     if (version !== loadVersion) return;
     if (!usePayload(cached, true)) error = e instanceof Error ? e.message : 'UPSTREAM_ERROR';
@@ -468,3 +481,29 @@ if('serviceWorker' in navigator){
  },{once:true});
  void navigator.serviceWorker.register('/service-worker.js').catch(()=>undefined);
 }
+
+let tick=Math.floor(Date.now()/60000), renderedDay=seoulToday();
+function refreshTime(){
+ const next=Math.floor(Date.now()/60000);
+ if(document.hidden||next===tick||loading||document.querySelector('dialog[open],.visit :focus,.course :focus'))return;
+ const day=seoulToday();
+ if(day!==renderedDay){
+   renderedDay=day;
+   void load();
+ }else if(!homeMode&&!filters.saved&&view==='list'&&!document.querySelector('#results :focus')){
+   if(filters.open||/지금|open now|営業中|abierto ahora/i.test(filters.query))renderResults();
+   else document.querySelectorAll('.time-status').forEach(node=>node.dispatchEvent(new Event('refresh-time')));
+ }
+ tick=next;
+}
+document.addEventListener('visibilitychange',refreshTime);
+window.setInterval(refreshTime,30000);
+let scrollFrame=false;
+window.addEventListener('scroll',()=>{
+ if(scrollFrame)return;
+ scrollFrame=true;
+ requestAnimationFrame(()=>{
+  document.querySelector('.hero')?.classList.toggle('folded',scrollY>180);
+  scrollFrame=false;
+ });
+},{passive:true});

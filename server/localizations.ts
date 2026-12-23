@@ -1,3 +1,4 @@
+import {weekend,addDays} from '../src/dates.ts';
 import { glossary } from '../src/glossary.ts';
 import { createHash } from 'node:crypto';
 import { seoulToday } from '../src/events.ts';
@@ -10,13 +11,21 @@ import type { Payload } from './events.ts';
 export const eventKey = (id: string) => createHash('sha256').update(id).digest('hex');
 export const sourceHash = (text: string, locale: TargetLanguage) => createHash('sha256').update(JSON.stringify([locale, text])).digest('hex');
 export function syncArguments(payload: Payload, today = seoulToday()) {
+  const soon=addDays(today,3), tomorrow=addDays(today,1), last=weekend(today).until;
+  const hashes=new Map<string,string>();
+  function hash(text:string,locale:TargetLanguage){
+    const key=locale+text;
+    if(!hashes.has(key))hashes.set(key,sourceHash(text,locale));
+    return hashes.get(key)!;
+  }
   return {
     p_events: payload.events.map(event => ({ event_key: eventKey(event.id), payload: event })),
     p_jobs: payload.events.filter(event => event.end >= today).flatMap(event => (['en', 'ja', 'es'] as const).flatMap(locale => translationFields.map(field => {
       const text = event[field] || '';
-      return { event_key: eventKey(event.id), locale, field, source_hash: sourceHash(text, locale), source_text: text,
+      return { event_key: eventKey(event.id), locale, field, source_hash: hash(text, locale), source_text: text,
         translated_text: glossary(text,locale) ?? (/[가-힣]/.test(text) ? null : text),
-        priority: field === 'title' || (field==='place' && Date.parse(event.end)-Date.parse(today)<=3*86400000) ? 0 : 1 };
+        priority: field === 'title' || (field==='place' && (event.end<=soon || (event.start>=today&&event.start<=last&&event.end<=addDays(last,2)))) ||
+          (field==='time' && (event.end<=tomorrow || (event.start>=today && event.start<=tomorrow && event.end<=soon))) ? 0 : 1 };
     }))),
     p_updated: payload.updatedAt, p_partial: payload.partial
   };

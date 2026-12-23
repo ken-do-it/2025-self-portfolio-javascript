@@ -1,3 +1,4 @@
+import {weekend} from './dates.ts';
 import type { CultureEvent } from './events.ts';
 import { read,write } from './preferences.ts';
 import { firstDay,available } from './hours.ts';
@@ -19,16 +20,21 @@ export function recentKeys(value: unknown, latest?: string) {
   const keys = Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && /^[a-f0-9]{16}$/.test(v)) : [];
   return [...new Set(latest ? [latest,...keys] : keys)].slice(0,12);
 }
-export function recommend(events: CultureEvent[], saved: Set<string>, recent: CultureEvent[], today: string, hidden:string[]=[],translated?:TranslationMap) {
+export function prefersFree(rows:CultureEvent[]){
+ const unique=[...new Map(rows.map(e=>[e.id,e])).values()];
+ return unique.length>=3 && unique.filter(e=>e.free).length/unique.length>=0.75;
+}
+export function recommend(events: CultureEvent[], saved: Set<string>, recent: CultureEvent[], today: string, hidden:string[]=[],translated?:TranslationMap,weekends=false) {
   const interests = [...events.filter(e => saved.has(e.id)), ...recent];
   const categories=new Map<string,number>(), areas=new Map<string,number>();
   for(const e of interests){
     categories.set(e.category,(categories.get(e.category)||0)+1);
     if(e.district) areas.set(e.district,(areas.get(e.district)||0)+1);
   }
+  const free=prefersFree(interests),range=weekend(today);
   const seen = new Set(interests.map(e => e.id));
   const pool = events.filter(e => !!firstDay(e,today) && (!hidden.length || !hidden.includes(slug(e)))).map(e => ({
-    e, score: (seen.has(e.id) ? -20 : 0) + Math.min(8,(areas.get(e.district)||0)*4) + Math.min(7,(categories.get(e.category)||0)*3)
+    e, score: (weekends&&firstDay(e,range.date,range.until)?10:0)+(free&&e.free?4:0)+(seen.has(e.id) ? -20 : 0) + Math.min(8,(areas.get(e.district)||0)*4) + Math.min(7,(categories.get(e.category)||0)*3)
       + (available(e,today) ? 3 : e.start<=today?-8:0) + Number(e.free) + Number(!!e.image)
   })).sort((a,b) => b.score-a.score || a.e.end.localeCompare(b.e.end) || a.e.id.localeCompare(b.e.id));
   if(translated)pool.sort((a,b)=>Number(!!translated.get(b.e.id)?.title)-Number(!!translated.get(a.e.id)?.title));
@@ -79,6 +85,8 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
   const topic=Number.isInteger(savedTopic)&&savedTopic>0&&savedTopic<=(locale==='ko'?4:5)?savedTopic:0;
   const omit=read('hiken:omit');
   const excluded=new Set<string>(Array.isArray(omit)?omit:[]);
+  const weekends=read('hiken:weekend')===true;
+  const weekendLabel={ko:'주말 우선',en:'Prefer weekends',ja:'週末優先',es:'Priorizar fines de semana'}[locale];
   if(!historyMode){
     const prefs=el('details','topics');
     prefs.append(el('summary','',c.picks+' · '+topics[locale][topic]));
@@ -94,15 +102,19 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
       });
       b.setAttribute('aria-pressed',String(excluded.has(key)));prefs.append(b);
     }
+    const toggleWeekend=button(weekendLabel,()=>{write('hiken:weekend',!weekends);refresh();});
+    toggleWeekend.setAttribute('aria-pressed',String(weekends));
+    prefs.append(toggleWeekend);
     section.append(prefs);
   }
   const list=el('div','shelf-list');
   const stored=read('hiken:hidden');
   const hidden=Array.isArray(stored)?stored.filter(k=>typeof k==='string').slice(0,100):[];
   const interests=[...recent,...events.filter(e=>saved.has(e.id))];
+  const free=prefersFree(interests),range=weekend(today);
   const labels={ko:['숨기기','숨김 해제','관심 지역','관심 분야','일정 추천'],en:['Hide','Restore hidden','Your area','Your interest','By date'],ja:['非表示','非表示を解除','注目エリア','関心のある分野','日程順'],es:['Ocultar','Mostrar ocultos','Tu zona','Tu interés','Por fecha']}[locale]!;
-  for (const e of historyMode ? recent : recommend(events.filter(e=>!excluded.has(e.category)&&matchesTopic(e,topic,translations)),saved,recent,today,hidden,locale==='ko'?undefined:translations)) {
-    const item=button('',()=>open(e),'pick');
+  for (const e of historyMode ? recent : recommend(events.filter(e=>!excluded.has(e.category)&&matchesTopic(e,topic,translations)),saved,recent,today,hidden,locale==='ko'?undefined:translations,weekends)) {
+    const item=button('',()=>open(e),'pick');item.setAttribute('aria-haspopup','dialog');
     const poster=el('span','pick-art',messages[locale][e.category]);
     if(safeUrl(e.image,true)) {
       const img=el('img'); img.alt=''; img.loading='lazy'; img.referrerPolicy='no-referrer'; img.src=e.image;
@@ -113,7 +125,9 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
     const meta=el('small','',[districtName(e.district,locale),e.end<today ? c.ended : formatEventDate(e.start,locale,{month:'short',day:'numeric'}) + (e.start===e.end ? '' : ' – '+formatEventDate(e.end,locale,{month:'short',day:'numeric'}))].filter(Boolean).join(' · '));
     item.append(poster,meta,title);
     if(historyMode){ list.append(item);continue; }
-    const reason=interests.some(i=>e.district && i.district===e.district)?labels[2]:
+    const reason=weekends && firstDay(e,range.date,range.until)?weekendLabel:
+      free&&e.free?{ko:'무료 행사 선호',en:'Free events you like',ja:'無料イベント優先',es:'Preferencia por eventos gratis'}[locale]:
+      interests.some(i=>e.district && i.district===e.district)?labels[2]:
       interests.some(i=>i.category===e.category)?labels[3]:labels[4];
     const wrap=el('div','suggestion');
     const hide=button(labels[0]!,()=>{write('hiken:hidden',[slug(e),...hidden].slice(0,100));refresh();});
@@ -125,10 +139,10 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
   }
   section.append(list);
   if(!historyMode && !list.childElementCount)section.append(el('p','muted',messages[locale].empty));
-  if(!historyMode && (recent.length || hidden.length || topic || excluded.size)){
+  if(!historyMode && (weekends || recent.length || hidden.length || topic || excluded.size)){
     const reset={ko:'추천 기록 초기화',en:'Reset recommendations',ja:'おすすめをリセット',es:'Restablecer recomendaciones'}[locale];
     const detail={ko:'최근 본 행사와 숨김 기록을 지웁니다. 저장한 행사는 유지됩니다.',en:'Clear recent views and hidden items? Saved events will stay.',ja:'閲覧履歴と非表示設定を削除します。保存済みは残ります。',es:'Se borrarán las vistas recientes y los ocultos. Los guardados se conservarán.'}[locale];
-    section.append(button(reset,()=>{if(confirm(detail)){write('hiken:hidden',[]);write('hiken:topic',0);write('hiken:omit',[]);clear();}},'reset-picks'));
+    section.append(button(reset,()=>{if(confirm(detail)){write('hiken:weekend',false);write('hiken:hidden',[]);write('hiken:topic',0);write('hiken:omit',[]);clear();}},'reset-picks'));
   }
   if(!historyMode && hidden.length) section.append(button(labels[1]!,()=>{write('hiken:hidden',[]);refresh();}));
   if (historyMode && !recent.length) section.append(el('p','muted',c.empty));

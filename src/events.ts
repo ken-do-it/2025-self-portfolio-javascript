@@ -31,18 +31,19 @@ export function seoulToday(now = new Date()): string {
 function string(value: unknown, limit = 500): string {
   return typeof value === 'string' ? value.replace(/<br\s*\/?\s*>/gi, '\n').replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim().slice(0, limit) : '';
 }
-export function normalizeRows(rows: unknown): CultureEvent[] {
+export function normalizeRows(rows: unknown, counts?:Record<string,number>): CultureEvent[] {
   if (!Array.isArray(rows)) throw new Error('INVALID_DATA');
   const events: CultureEvent[] = [];
+  const reject=(key:string)=>{if(counts)counts[key]=(counts[key]||0)+1;};
   const seen = new Set<string>();
   for (const raw of rows) {
-    if (!raw || typeof raw !== 'object') continue;
+    if (!raw || typeof raw !== 'object') {reject('invalid');continue;}
     const r = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key.toUpperCase(), value])) as Record<string, unknown>;
     const title = string(r.TITLE), start = dateKey(r.STRTDATE), end = dateKey(r.END_DATE);
-    if (!title || !start || !end || end < start) continue;
+    if (!title || !start || !end || end < start) {reject(!title?'title':'date');continue;}
     const place = string(r.PLACE), code = string(r.CODENAME);
     const id = JSON.stringify([title, start, end, place]);
-    if (seen.has(id)) continue;
+    if (seen.has(id)) {reject('duplicate');continue;}
     seen.add(id);
     events.push({ id, title, start, end, place, district: string(r.GUNAME),
       category: /전시|미술|사진|디자인|공예/.test(code) ? 'exhibition' : /연극|클래식|뮤지컬|국악|콘서트|무용|독주|공연/.test(code) ? 'performance' : 'festival',

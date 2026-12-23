@@ -28,7 +28,7 @@ export function translationStatusPanel(locale: Locale) {
         const progress = el('progress'); progress.max = Math.max(1, count.total); progress.value = count.done;
         progress.setAttribute('aria-label', `${name}: ${count.done} / ${count.total}`); item.append(progress);
       }
-      item.append(el('p', 'muted', `${c.complete}: ${row.completeEvents} / ${row.events}`)); grid.append(item);
+      item.append(el('p', 'muted', `${c.complete}: ${row.completeEvents} / ${row.events} · ${row.events?Math.round(1000*row.completeEvents/row.events)/10:0}% · ${c.pending} ${row.events-row.completeEvents}`)); grid.append(item);
     }
     body.append(grid, el('p', 'muted', c.note), el('p', 'muted', `${c.checked}: ${date(data.checkedAt)}`), button(c.refresh, () => void refresh()));
   }

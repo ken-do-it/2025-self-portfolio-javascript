@@ -107,3 +107,14 @@ for(const [key,area] of districts) {
   for(const token of area.aliases.split(' ')) if(token.length>1) areaKeys.set(normalize(token),key);
   if(key.length>2) areaKeys.set(key.slice(0,-1),key);
 }
+
+export function visitWindow(f:Filters,today:string){
+ const range=queryRange(f.query,today);
+ const from=[today,f.date,range.date].sort().at(-1)!;
+ const until=[f.until||f.date,range.until].filter(Boolean).sort()[0];
+ return {from,until};
+}
+export function visitDay(e:CultureEvent,f:Filters,today:string){
+ const {from,until}=visitWindow(f,today);
+ return firstDay(e,from,until);
+}

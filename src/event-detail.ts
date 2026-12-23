@@ -1,5 +1,5 @@
 import type { CultureEvent } from './events.ts';
-import {firstDay,hours} from './hours.ts';
+import {firstDay,hours,hourLabels} from './hours.ts';
 import { safeUrl,seoulToday } from './events.ts';
 import { calendarLinks,pathFor } from './share.ts';
 import { mapLinks } from './maps.ts';
@@ -13,11 +13,11 @@ import type { Translation } from './translations.ts';
 
 export function summary(e:CultureEvent,l:Locale){
  const period=[...new Set([e.start,e.end])].map(d=>formatEventDate(d,l)).join(' – ');
- const info=[e.place,period,e.free?messages[l].free:e.fee,e.audience].filter(Boolean);
+ const info=[e.place,period,e.time,e.free?messages[l].free:e.fee,e.audience].filter(Boolean);
  return {ko:'행사 정보 요약',en:'Event at a glance',ja:'イベント概要',es:'Resumen del evento'}[l]+' · '+info.join(' · ');
 }
 
-export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: Translation = {}, nearby: {title:string; open:()=>void}[] = []) {
+export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: Translation = {}, nearby: {title:string; open:()=>void}[] = [], first=firstDay(e,seoulToday())) {
   const t = () => messages[locale];
   const x = () => extra[locale];
   const formatted = (key: string) => formatEventDate(key, locale);
@@ -28,16 +28,19 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
     const zoom=button({ko:'포스터 확대',en:'Zoom poster',ja:'ポスターを拡大',es:'Ampliar cartel'}[locale],()=>{
       const large=el('dialog','lightbox');
       const poster=el('img');poster.src=img.src;poster.alt=img.alt;
-      large.append(button(t().close,()=>large.close()),poster);
+      large.setAttribute('aria-label',img.alt);large.append(button(t().close,()=>large.close()),poster);
       large.onclose=()=>large.remove();dialog.append(large);large.showModal();
     },'enlarge');
-    img.onerror=()=>zoom.remove();dialog.append(zoom); img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove()); dialog.append(img); }
+    zoom.setAttribute('aria-label',zoom.textContent!);zoom.replaceChildren(img);img.onerror=()=>{zoom.replaceWith(el('div','missing-art',t()[e.category]));};dialog.append(zoom); img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove());  }
   const heading = el('h2', '', e.title); heading.id = 'detail-title'; heading.lang = 'ko';
-  dialog.append(el('span', 'badge', t()[e.category]), heading);
+  dialog.append(el('span', 'badge', t()[e.category]));
+  if(e.free)dialog.append(el('span','badge free',t().free));
+  if(hours(e).booking)dialog.append(el('span','badge end-badge',hourLabels[locale].book));
+  dialog.append(heading);
   const dl = el('dl');
   const values = { place: el('dd', '', e.place), fee: el('dd', '', e.free ? t().free : e.fee || t().unknown), audience: el('dd', '', e.audience || t().unknown), time: el('dd', '', e.time || t().unknown) };
   dl.append(el('dt', '', t().period), el('dd', '', e.start === e.end ? formatted(e.start) : `${formatted(e.start)} — ${formatted(e.end)}`));
-  for (const key of ['place', 'fee', 'audience', 'time'] as const) { if(!e[key] && !(key==='fee' && e.free))continue; dl.append(el('dt', '', key === 'time' ? x().time : t()[key]), values[key]); }
+  for (const key of ['time', 'fee', 'place', 'audience'] as const) { if(!e[key] && !(key==='fee' && e.free))continue; dl.append(el('dt', '', key === 'time' ? x().time : t()[key]), values[key]); }
   const description = el('p', 'program', e.description || summary(e,locale)); description.lang = e.description?'ko':locale;
   dialog.append(dl, el('h3', '', x().description), description);
   if(/휴관|휴무|사전\s*예약|예약\s*필수/.test([e.time,e.description,e.fee].join(' '))){
@@ -52,7 +55,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
       const display = displayEvent(e, fields);
       heading.textContent = display.title; heading.lang = fields.title !== undefined ? locale : 'ko';
       description.textContent = display.description || summary(display,showingTranslation?locale:'ko'); description.lang = fields.description !== undefined || (!display.description && showingTranslation) ? locale : 'ko';
-      for (const key of ['place', 'fee', 'audience', 'time'] as const) {
+      for (const key of ['time', 'fee', 'place', 'audience'] as const) {
         values[key].textContent = key === 'fee' && e.free ? t().free : display[key] || t().unknown;
         values[key].lang = fields[key] !== undefined || key === 'fee' && e.free ? locale : 'ko';
       }
@@ -62,6 +65,10 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
     const translate = button(x().original, () => { showingTranslation = !showingTranslation; update(); }, 'translate-button');
     update();
     heading.after(translate,translateStatus);
+    if(initialFields.title && initialFields.title!==e.title){
+      const original=el('p','muted',e.title);original.lang='ko';heading.after(original);
+      translate.addEventListener('click',()=>{original.hidden=!showingTranslation;});
+    }
     dialog.append(el('p','muted',translationCopy[locale].notice));
     // Reading a stored translation never consumes the provider's translation quota.
     if(!translationComplete(e,initialFields))void (async () => {
@@ -80,7 +87,9 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
     es:['Copiar enlace','Copiado','Compartir','Guardar como evento de día completo','Cómo llegar','En el mismo distrito']
   } as const)[locale];
   const tools=el('div','detail-tools');
-  const link=new URL(pathFor(e,locale),location.origin).href;
+  const shareUrl=new URL(pathFor(e,locale),location.origin);
+  if(first && new URLSearchParams(location.search).has('date'))shareUrl.searchParams.set('date',first);
+  const link=shareUrl.href;
   const copyButton=button(copy,async()=>{
     try { await navigator.clipboard.writeText(link); copyButton.textContent=copied; }
     catch { const input=el('input'); input.readOnly=true; input.value=link; tools.replaceChildren(input); input.select(); }
@@ -89,13 +98,13 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   if(typeof navigator.share==='function') tools.append(button(share,()=>void navigator.share({url:link,title:heading.textContent||e.title}).catch(()=>{})));
   const dates=el('details','calendar-export');
   const google=el('a','map-link','Google Calendar ↗'),file=el('a','map-link','Apple / ICS ↓');
-  const first=firstDay(e,seoulToday());
+
   const links=calendarLinks({...displayEvent(e,initialFields),start:first||e.start,end:first||e.end},link);
   google.href=links.google;google.target='_blank';google.rel='noopener noreferrer';
   file.href=URL.createObjectURL(new Blob([links.ics],{type:'text/calendar;charset=utf-8'}));file.download='hiken.ics';
   dialog.addEventListener('close',()=>URL.revokeObjectURL(file.href),{once:true});
   dates.append(el('summary','',calendar+' · '+first),google,file);dialog.append(tools);
-  if(first)dialog.append(dates);
+  if(first)dl.after(dates);
   if(hours(e).holiday)dialog.append(el('p','visit-note',{ko:'공휴일 운영 여부 확인',en:'Check holiday hours',ja:'祝日の営業を確認',es:'Consulta el horario festivo'}[locale]));
   const map = el('section', 'map-panel'); map.append(el('h3', '', x().map), el('p', 'muted', x().mapHint));
   const mapActions = el('div', 'map-actions');

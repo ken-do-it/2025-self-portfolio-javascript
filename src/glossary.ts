@@ -1,6 +1,11 @@
 import type { TargetLanguage } from './translations.ts';
 
 const terms:Record<string,[string,string,string]>={
+  '청와대 사랑채':['Cheongwadae Sarangchae','青瓦台サランチェ','Cheongwadae Sarangchae'],
+  '구립은평뉴타운도서관':['Eunpyeong New Town Library','区立恩平ニュータウン図書館','Biblioteca de Eunpyeong New Town'],
+  '소마미술관':['SOMA Museum of Art','ソマ美術館','Museo de Arte SOMA'],
+  '전연령 관람가':['All ages','全年齢対象','Todas las edades'],
+  '매주 월요일 휴관':['Closed Mondays','毎週月曜休館','Cerrado los lunes'],
   '서울도서관':['Seoul Metropolitan Library','ソウル図書館','Biblioteca Metropolitana de Seúl'],
   '서울공예박물관':['Seoul Museum of Craft Art','ソウル工芸博物館','Museo de Artesanía de Seúl'],
   '서울문화재단':['Seoul Foundation for Arts and Culture','ソウル文化財団','Fundación de Artes y Cultura de Seúl'],

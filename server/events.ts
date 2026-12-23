@@ -32,7 +32,9 @@ export function createEventService(deps: {
       });
       const raw = await limitedJson(response, 40_000_000);
       if (!raw || typeof raw !== 'object' || !('DATA' in raw) || !Array.isArray(raw.DATA) || raw.DATA.length === 0 || raw.DATA.length > 100000) throw new ApiError(502, 'INVALID_DATA');
-      const normalized = normalizeRows(raw.DATA);
+      const exclusions:Record<string,number>={};
+      const normalized = normalizeRows(raw.DATA,exclusions);
+      console.info('Seoul rows',{total:raw.DATA.length,valid:normalized.length,exclusions});
       if (normalized.length < raw.DATA.length * 0.8) throw new ApiError(502, 'INVALID_DATA');
       const cutoff = seoulToday(new Date(deps.now() - 30 * 86400000));
       const events = normalized.filter(e => e.end >= cutoff);

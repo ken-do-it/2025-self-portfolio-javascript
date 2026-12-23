@@ -29,7 +29,14 @@ export async function runTranslationWorker(deps = { rpc: databaseRpc, getEvents,
       if (!validJob(job)) throw new ApiError(502, 'INVALID_TRANSLATION_JOB');
       let text: string | null = null;
       try { text = glossary(job.source_text,job.locale) ?? await deps.translate(job.source_text, job.locale); }
-      catch (error) { failed++; limited ||= error instanceof ApiError && error.code === 'TRANSLATION_LIMIT'; }
+      catch (error) {
+        failed++;
+        limited ||= error instanceof ApiError && error.code === 'TRANSLATION_LIMIT';
+        // Release the reservation and defer network retries to the next scheduled run.
+        const network=error instanceof TypeError || (error instanceof Error && ['AbortError','TimeoutError'].includes(error.name));
+        if(network)stopped=true;
+        console.warn('Translation deferred',limited?'quota':network?'network':'provider');
+      }
       const saved = await deps.rpc('hiken_finish', {
         p_event_key: job.event_key, p_locale: job.locale, p_field: job.field, p_source_hash: job.source_hash,
         p_lease: job.lease, p_day: job.day, p_text: text, p_exhausted: limited

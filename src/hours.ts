@@ -6,8 +6,21 @@ export const minutes=(time:string)=>Number(time.slice(0,2))*60+Number(time.slice
 export const clock=(n:number)=>[Math.floor(n/60)%24,n%60].map(i=>String(i).padStart(2,'0')).join(':');
 export function seoulMinute(now=new Date()){return (now.getUTCHours()+9)%24*60+now.getUTCMinutes();}
 const week='일월화수목금토';
+export function normalizeTime(raw:string){
+ return raw.normalize('NFKC').replace(/(?<!\d)(오전|오후)?\s*(\d{1,2})\s*(?:시(?!간)(?:\s*(\d{1,2})분)?|:(\d\d))/g,
+  (all:string,amp:string,h:string,m:string,mm:string)=>{
+    const value=Number(h),min=Number(m||mm||0);
+    if(value>23||min>59||(amp&&(value<1||value>12)))return all;
+    return (all.startsWith(' ')?' ':'')+clock((amp?value%12+(amp==='오후'?12:0):value)*60+min);
+  }).trim();
+}
+export function dayHours(raw:string,date:string){
+ const text=normalizeTime(raw);
+ const split=text.match(/^평일\s*(\d\d:\d\d\s*[~–-]\s*\d\d:\d\d)\s*[,/ ]+\s*주말\s*(\d\d:\d\d\s*[~–-]\s*\d\d:\d\d)$/);
+ return split?split[[0,6].includes(new Date(date).getUTCDay())?2:1]!:text;
+}
 function parse(e:CultureEvent){
- const text=(e.time||'').normalize('NFKC').trim();
+ const text=normalizeTime(e.time||'');
  const closed=new Set<number>(),open=new Set<number>();
  const days=/([월화수목금토일](?:요일)?(?:\s*[,·/]\s*[월화수목금토일](?:요일)?)*)/;
  const collect=(value:string,target:Set<number>)=>{
@@ -23,16 +36,23 @@ function parse(e:CultureEvent){
  const cutoff=admission?Number(admission[1])*60+Number(admission[2]):undefined;
  const body=text.replace(admission?.[0]||'','');
  const times=[...body.matchAll(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)/g)].map(x=>Number(x[1])*60+Number(x[2]));
- const uncertain=/공휴일|평일|격주|변동|상이|주말(?!만)|오[전후]|별도|미정|예외/.test(body);
+ const uncertain=/조정 가능|연장운영|공휴일|평일|격주|변동|상이|주말(?!만)|오[전후]|별도|미정|예외/.test(body);
  const range=!uncertain && times.length===2 && /:\d\d\s*[~–—-]\s*\d{1,2}:/.test(body)&&times[1]!>times[0]!;
+ const sessions=/^\s*\d\d:\d\d(?:\s*[,/]\s*\d\d:\d\d)+\s*(?:공연)?$/.test(body)?times.slice().sort((a,b)=>a-b):[];
  const single=!uncertain && times.length===1 && /공연|시작|^\d{1,2}:\d{2}$/.test(body);
  const notes=[text,e.description,e.fee].join(' ');
- return {closed,open,start:range||single?times[0]:undefined,end:range?times[1]:undefined,cutoff,
+ return {closed,open,sessions,start:range||single?times[0]:sessions[0],end:range?times[1]:undefined,cutoff,
   holiday:text.includes('공휴일'),booking:/사전\s*(예약|신청)\s*(필수|필요)|예약\s*필수/.test(notes),
   walkIn:/예약\s*없이|예약\s*불필요|자유\s*관람|현장\s*접수/.test(notes)};
 }
 const cache=new WeakMap<CultureEvent,ReturnType<typeof parse>>();
 export function hours(e:CultureEvent){let h=cache.get(e);if(!h){h=parse(e);cache.set(e,h);}return h;}
+export function hoursOn(e:CultureEvent,date:string){
+ const base=hours(e);
+ if(!e.time?.includes('평일'))return base;
+ const time=dayHours(e.time,date);
+ return time.includes('평일')?base:parse({...e,time});
+}
 export function available(e:CultureEvent,day:string){
  if(day<e.start||day>e.end)return false;
  const h=hours(e),d=new Date(day).getUTCDay();
@@ -48,7 +68,7 @@ export function firstDay(e:CultureEvent,from:string,to=e.end){
  return '';
 }
 export function status(e:CultureEvent,day:string,now=seoulMinute()){
- const {start,end,cutoff}=hours(e);
+ const {start,end,cutoff}=hoursOn(e,day);
  if(!available(e,day))return 'closed';
  if(start===undefined)return 'check';
  if(now<start)return 'later';

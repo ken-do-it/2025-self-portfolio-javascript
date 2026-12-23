@@ -109,3 +109,9 @@ Home uses only the language parameter. Search views accept the existing filters 
 Itineraries live in browser storage. Each visit uses an event slug, a Seoul date and a 24-hour time. A shared URL contains those records in its fragment. Anyone with the URL can read them. Only explicit import merges visits. JSON backup uses the same schema. The app keeps one visit per event, up to 30. Times are planning estimates with one-hour blocks. Calendar files use UTC. Old events missing from the public feed may be unavailable. Browser print supports PDF output.
 
 Run npm run test:mobile with the URL and widths 320, 360, 390, 430, 768 and 1440. The local suite checks translation priority, home navigation, saved visits, share previews, calendar, map hit areas and dark heading contrast. Use device emulation separately from physical iPhone testing.
+
+## Stage 12 checks
+
+Run npm run build and node scripts/quality.ts --live. The server logs only aggregate row exclusion counts. Existing daily translation limits and service permissions are unchanged. Check a selected date against the detail calendar and saved itinerary, including a closure and a page reload. Use node scripts/mobile.mjs http://127.0.0.1:4173/ 390 with Chromium and WebKit or append firefox for responsive desktop Firefox. Test 320–430px and desktop widths.
+
+Recommendation preferences, local visits and notes remain in the browser. JSON backup version 1 includes private notes and accepts legacy arrays on import. PNG exports and shared links omit notes. The estimated admission subtotal excludes ambiguous prices. Route intervals are user choices and do not reflect live transit.

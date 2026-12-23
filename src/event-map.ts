@@ -118,8 +118,8 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
       const title=svg('title',{}); title.textContent=name;
       const text=svg('text',{y:1,class:focus?'venue-count':''}); text.textContent=value;
       const nearest=focus?73:Math.min(...Object.values(boundaries).map(b=>Math.hypot(b.x-x,b.y-y)).filter(d=>d>0));
-      const radius=Math.min(focus?36:35,nearest/2-0.5);
-      g.append(title,svg('circle',{r:radius,opacity:0}),svg('circle',{r:Math.min(radius,focus?34:25)}),text);
+      const radius=Math.min(focus?36:35,nearest/2-1);
+      g.append(title,svg('circle',{r:radius,opacity:0}),svg('circle',{r:Math.min(radius-1.5,focus?34:25)}),text);
       const show=()=>{readout.textContent=name.split(' · ')[0]||'';};
       g.addEventListener('focus',show);g.addEventListener('pointerenter',show);
       g.addEventListener('click',action);

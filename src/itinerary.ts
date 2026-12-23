@@ -1,8 +1,9 @@
+import {saveImage,costLabel} from './plan-export.ts';
 import {routeMap} from './route-map.ts';
 import {course} from './course.ts';
-import {pauseID,parseVisits,key,overlaps,sameVisit,suggest,fits,type Visit} from './visits.ts';
+import {backupRows,pauseID,parseVisits,key,overlaps,sameVisit,suggest,fits,type Visit} from './visits.ts';
 export {parseVisits,overlaps} from './visits.ts';
-import {clock,minutes,hours} from './hours.ts';
+import {clock,minutes,hoursOn,hourLabels} from './hours.ts';
 import {dateKey,seoulToday,type CultureEvent} from './events.ts';
 import {messages,type Locale} from './i18n.ts';
 import {displayEvent,type TranslationMap} from './translations.ts';
@@ -17,10 +18,10 @@ const copy={
  ja:['旅程','予定を追加','ソウル時間・所要時間は分単位・営業時間要確認','時間が重複','開催期間を確認','削除','共有リンク','印刷 / PDF','共有予定を追加','情報なし','訪問時刻','上限30件','保存済みのイベントから追加できます。'],
  es:['Mi itinerario','Añadir visita','Hora de Seúl · Duración en minutos · Confirma el horario','Horario solapado','Revisa las fechas','Eliminar','Compartir enlace','Imprimir / PDF','Importar visitas','Evento no disponible','Hora de visita','Máximo 30 visitas','Añade visitas desde los eventos guardados.']
 } as const;
-export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,translations:TranslationMap){
+export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,translations:TranslationMap,windowDates={from:seoulToday(),until:undefined as string|undefined}){
  const box=el('section','itinerary'), index=new Map(events.map(e=>[slug(e),e]));
  const [heading,add,hint,conflict,invalid,remove,share,print,load,missing,time,limit,empty]=copy[lang];
- const pause={ko:'자유 시간',en:'Free time',ja:'自由時間',es:'Tiempo libre'}[lang];
+ const pause={ko:'식사·휴식',en:'Meal or break',ja:'食事・休憩',es:'Comida o descanso'}[lang];
  const [duration,memo,undo,sort,all,warning,again]={
    ko:['소요 시간(분)','개인 메모 · 링크에 미포함','실행 취소','시간순 정리','전체 일정 ICS','휴관 또는 운영 시간 외','추가 가능한 날짜가 없습니다'],
    en:['Minutes','Private note · excluded from links','Undo','Sort by time','All visits ICS','Closed or outside hours','No available dates'],
@@ -40,7 +41,7 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
   box.append(course(events,lang,translations,visits,rows=>{
     if(visits.length+rows.length>30){alert(limit);return;}
     previousVisits=visits.slice();visits.push(...rows);update();
-  }));
+  },saved));
   if(storageFailed)box.append(el('p','notice',messages[lang].storage));
   if(shared.length){
     const preview=el('details','preview-plan');preview.open=true;
@@ -81,7 +82,8 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
     const dl=el('label','',duration);dl.append(length);
     row.append(dl,el('strong','',v.time+' – '+clock(finish)+(finish>=1440?' (+1)':'')),label(memo,note));
     if(e && !fits(e,v))row.append(el('small','warning',warning));
-    if(e && hours(e).start===undefined)row.append(el('small','warning',{ko:'임시 시간 · 실제 시간 확인',en:'Tentative · check hours',ja:'仮の時刻・要確認',es:'Hora provisional · confirmar'}[lang]+' · '+(displayEvent(e,translations.get(e.id)).time||messages[lang].unknown)));
+    if(e && hoursOn(e,v.date).booking)row.append(el('small','warning',hourLabels[lang].book));
+    if(e && hoursOn(e,v.date).start===undefined)row.append(el('small','warning',{ko:'임시 시간 · 실제 시간 확인',en:'Tentative · check hours',ja:'仮の時刻・要確認',es:'Hora provisional · confirmar'}[lang]+' · '+(displayEvent(e,translations.get(e.id)).time||messages[lang].unknown)));
     if(e&&!saved.has(e.id))row.append(el('small','',{ko:'일정에만 포함',en:'Itinerary only',ja:'旅程のみ',es:'Solo itinerario'}[lang]));
     if(visits.some(a=>overlaps(v,a)))row.append(el('small','warning',conflict));
     if(e && (v.date<e.start||v.date>e.end))row.append(el('small','warning',invalid));
@@ -115,8 +117,14 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
     setTimeout(()=>URL.revokeObjectURL(a.href),10000);
   },'all-ics'));
   if(visits.length){
+    const cost=costLabel(visits.filter(v=>v.id!==pauseID).map(v=>index.get(v.id)),lang);
+    const exportLabel={ko:'이미지 저장',en:'Save image',ja:'画像を保存',es:'Guardar imagen'}[lang];
+    box.append(el('p','',cost),button(exportLabel,()=>saveImage(heading,[...visits.map(v=>{
+      const event=index.get(v.id);
+      return v.date+' '+v.time+' · '+(event?displayEvent(event,translations.get(event.id)).title:v.id===pauseID?pause:missing);
+    }),cost]),'save-image'));
     const backup=button({ko:'일정 백업',en:'Back up itinerary',es:'Descargar copia',ja:'旅程のバックアップ'}[lang],()=>{
-      const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(visits)],{type:'application/json'}));a.download='hiken-plan.json';a.click();
+      const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,visits})],{type:'application/json'}));a.download='hiken-plan.json';a.click();
       setTimeout(()=>URL.revokeObjectURL(a.href),10000);
     });
     box.append(backup);
@@ -126,8 +134,7 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
     const item=file.files?.[0];if(!item)return;
     try{
       if(item.size>50000)throw Error();
-      const data:unknown=JSON.parse(await item.text());const rows=parseVisits(data);if(!Array.isArray(data)||rows.length!==data.length)throw Error();
-      if(!rows.length)throw Error();
+      const data:unknown=JSON.parse(await item.text());const rows=backupRows(data);
       shared=rows;draw();
     }catch{alert({ko:'백업 파일을 확인해 주세요.',en:'Check your backup file.',ja:'ファイルをご確認ください。',es:'Comprueba el archivo.'}[lang]);}
   };
@@ -140,12 +147,12 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
   }
   if(select.length && visits.length<30)box.append(select,button(add,()=>{
     const e=index.get(select.value)!;
-    const v=suggest(e,today,visits);if(!v){alert(again);return;}
+    const v=suggest(e,windowDates.from,visits);if(!v || (windowDates.until && v.date>windowDates.until)){alert(again);return;}
     visits.push(v);update();
   },'add-visit'));
   if(visits.length<30)box.append(button('+ '+pause,()=>{
     const last=visits.at(-1);
-    const date=last?.date||today;
+    const date=last?.date||windowDates.from;
     let n=last?minutes(last.time)+(last.duration??60):720;
     while(n<1440 && visits.some(v=>v.date===date&&v.id===pauseID&&v.time===clock(n)))n+=30;
     if(n>=1440){alert(again);return;}

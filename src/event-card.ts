@@ -10,7 +10,7 @@ import { safeUrl, seoulToday } from './events.ts';
 import { displayEvent, translationCopy } from './translations.ts';
 import { formatEventDate } from './format.ts';
 export function eventCard(e: CultureEvent, locale: Locale, translations: TranslationMap, saved: Set<string>,
-  bookmark: (e: CultureEvent, b: HTMLButtonElement) => void, showDetail: (e: CultureEvent) => void) {
+  bookmark: (e: CultureEvent, b: HTMLButtonElement) => void, showDetail: (e: CultureEvent) => void,selected=seoulToday()) {
   const t = () => messages[locale], formatted = (key:string) => formatEventDate(key, locale);
   const fields = translations.get(e.id), display = displayEvent(e, fields);
   const article = el('article', `event-card ${e.category}`); const poster = el('div', 'poster');
@@ -29,7 +29,11 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
     : days <= 7 ? 'D−' + days : e.start>seoulToday() && Date.parse(e.start)-Date.parse(seoulToday())<=604800000
       ? {ko:'곧 시작',en:'Starts soon',ja:'まもなく開始',es:'Próximamente'}[locale] : '';
   const h=hours(e),day=seoulToday(),labels=hourLabels[locale];
-  if(e.start<=day&&e.end>=day)badges.append(el('span','badge',labels[status(e,day)]));
+  if(selected===day && e.start<=day&&e.end>=day){
+    const state=el('span','badge time-status',labels[status(e,day)]);
+    state.addEventListener('refresh-time',()=>{state.textContent=labels[status(e,day)];});
+    badges.append(state);
+  }
   if(h.booking)badges.append(el('span','badge',labels.book));
   if(h.holiday)badges.append(el('span','badge',labels.holiday));
   if (state) badges.append(el('span','badge end-badge',state));
