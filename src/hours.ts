@@ -21,7 +21,8 @@ export function dayHours(raw:string,date:string){
  return split?split[[0,6].includes(new Date(date).getUTCDay())?2:1]!:text;
 }
 function parse(e:CultureEvent){
- const text=normalizeTime(e.time||'');
+ const text=normalizeTime(e.time||'').replace(/(\d\d:\d\d)\s*입장\s*마감(?!\s*[:：]?\s*\d)/g,'입장마감 $1')
+   .replace(/(월|화|수|목|금|토|일) 공연 없음/g,'$1 휴관').replace(/┃/g,' / ');
  const closed=new Set<number>(),open=new Set<number>();
  const days=/([월화수목금토일](?:요일)?(?:\s*[,·/]\s*[월화수목금토일](?:요일)?)*)/;
  const collect=(value:string,target:Set<number>)=>{
@@ -35,10 +36,15 @@ function parse(e:CultureEvent){
  }
  const admission=text.match(/(?:마지막\s*입장|입장\s*마감)\s*[:：]?\s*([01]?\d|2[0-3]):([0-5]\d)/);
  const cutoff=admission?Number(admission[1])*60+Number(admission[2]):undefined;
- const schedule=weekly(text);
+ const split=text.match(/^(?:매주\s*)?([월화수목금토일요일·,-]+)\s*\|?\s*(?:\(1회차\)\s*)?(\d\d:\d\d)\s*~\s*(\d\d:\d\d)\s*[/,]\s*(?:\(2회차\)\s*)?(\d\d:\d\d)\s*~\s*(\d\d:\d\d)$/);
+ const ends=new Map<number,number>();
+ if(split){
+   for(const i of [2,4])ends.set(minutes(split[i]!),minutes(split[i+1]!));
+ }
+ const schedule=weekly(split?split[1]+' '+split[2]+','+split[4]:text);
  if(schedule)for(const d of schedule.keys())open.add(d);
  if(/주말(?:,?\s*공휴일)?\s*휴[무관]/.test(text)){closed.add(0);closed.add(6);}
- const body=text.replace(admission?.[0]||'','').replace(/\d+회차\s*:?\s*/g,'').replace(/\((?:한국어|영어|일본어)\)/g,'').replace(/\s*\(※?매주 [월화수목금토일]요일 휴관\)/g,'').replace(/^매주\s*[월화수목금토일,· ]+(?:요일)?\s*/,'');
+ const body=text.replace(/\(?[월화수목금토일](?:요일)?[,· ]+공휴일\s*휴[관무]\)?/g,'').replace(admission?.[0]||'','').replace(/\d+회차\s*:?\s*/g,'').replace(/\((?:한국어|영어|일본어)\)/g,'').replace(/\s*\(※?매주 [월화수목금토일]요일 휴관\)/g,'').replace(/^매주\s*[월화수목금토일,· ]+(?:요일)?\s*/,'');
  const times=[...body.matchAll(/(?<!\d)([01]?\d|2[0-3]):([0-5]\d)/g)].map(x=>Number(x[1])*60+Number(x[2]));
  const uncertain=/조정 가능|연장운영|공휴일|평일|격주|변동|상이|주말(?!만)|오[전후]|별도|미정|예외/.test(body);
  if(/(?:~|-)\s*24:00$/.test(body))times.push(1440);
@@ -46,21 +52,35 @@ function parse(e:CultureEvent){
  const sessions=/^\s*\d\d:\d\d(?:\s*[,/]\s*\d\d:\d\d)+\s*(?:공연)?$/.test(body)?times.slice().sort((a,b)=>a-b):[];
  const single=!uncertain && times.length===1 && /공연|시작|^\d{1,2}:\d{2}$/.test(body);
  const notes=[text,e.description,e.fee].join(' ');
- return {schedule,closed,open,sessions,start:range||single?times[0]:sessions[0],end:range?times[1]:undefined,cutoff,
+ return {ends,schedule,closed,open,sessions,start:range||single?times[0]:sessions[0],end:range?times[1]:undefined,cutoff,
   holiday:text.includes('공휴일'),booking:/사전\s*(예약|신청)\s*(필수|필요)|예약\s*필수/.test(notes),
   walkIn:/예약\s*없이|예약\s*불필요|자유\s*관람|현장\s*접수/.test(notes)};
 }
 const cache=new WeakMap<CultureEvent,ReturnType<typeof parse>>();
 export function hours(e:CultureEvent){let h=cache.get(e);if(!h){h=parse(e);cache.set(e,h);}return h;}
+const weeklyCache=new WeakMap<CultureEvent,Map<number,ReturnType<typeof parse>>>();
 export function hoursOn(e:CultureEvent,date:string){
+ if(!hours(e).schedule&&!e.time?.includes('평일'))return hours(e);
+ const weekday=new Date(date).getUTCDay();
+ let week=weeklyCache.get(e);
+ if(!week)weeklyCache.set(e,week=new Map());
+ if(!week.has(weekday))week.set(weekday,resolveHours(e,date));
+ return week.get(weekday)!;
+}
+function resolveHours(e:CultureEvent,date:string){
  const base=hours(e);
  if(base.schedule){
    const time=base.schedule.get(new Date(date).getUTCDay());
    if(!time)return {...base,start:undefined,end:undefined,sessions:[]};
-   const {start,end,sessions,cutoff}=parse({...e,time});
-   return {...base,start,end,sessions,cutoff};
+   const {start,end,sessions,cutoff,ends}=parse({...e,time});
+   return {...base,start,end,sessions,cutoff,ends:ends.size?ends:base.ends};
  }
  if(!e.time?.includes('평일'))return base;
+ const weekday=new Date(date).getUTCDay();
+ if(weekday>=1&&weekday<=5&&/주말\s*\(하절기\)/.test(e.time)){
+   const match=normalizeTime(e.time).match(/^평일\s*(\d\d:\d\d\s*~\s*\d\d:\d\d)/);
+   if(match)return parse({...e,time:match[1]!});
+ }
  const time=dayHours(e.time,date);
  return time.includes('평일')?base:parse({...e,time});
 }
@@ -95,3 +115,9 @@ export const hourLabels={
  ja:{past:'最終回開始済み',closed:'休館',check:'時間要確認',later:'開始前',ended:'本日終了',last:'入場終了',soon:'入場締切間近',open:'営業時間内',book:'要予約',holiday:'祝日要確認'},
  es:{past:'Última sesión iniciada',closed:'Cerrado',check:'Ver horario',later:'Aún no empieza',ended:'Cerrado por hoy',last:'Entrada cerrada',soon:'Última entrada pronto',open:'En horario',book:'Reserva necesaria',holiday:'Consultar festivos'}
 } satisfies Record<Locale,Record<string,string>>;
+
+export function reservation(e:CultureEvent,lang:Locale){
+ const notes=[e.time,e.fee,e.description].join(' ');
+ const labels=({ko:['예약 필요','선착순','현장 접수','별도 신청','자유 관람','예약 여부 확인'],en:['Booking required','First come, first served','On-site registration','Apply separately','Walk-in','Check booking'],ja:['要予約','先着順','当日受付','別途申込','予約不要','予約条件を確認'],es:['Reserva obligatoria','Por orden de llegada','Inscripción presencial','Solicitud aparte','Sin reserva','Consultar reserva']} as const)[lang];
+ return labels[hours(e).booking?0:/선착순/.test(notes)?1:/현장\s*접수/.test(notes)?2:/별도\s*신청|사전\s*신청|사전\s*예약(?!\s*없이)/.test(notes)?3:hours(e).walkIn?4:5];
+}

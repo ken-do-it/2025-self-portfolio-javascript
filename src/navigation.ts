@@ -3,7 +3,7 @@ import { districts } from './districts.ts';
 import type { Locale } from './i18n.ts';
 
 export type View='list'|'map'|'calendar';
-export type Sort='starting'|'ending'|'newest';
+export type Sort='starting'|'ending'|'newest'|'price';
 interface State {filters:Filters;view:View;sort:Sort;page:number;month:Date;showEnded:boolean}
 export function parseState(search:string):State{
   const p=new URLSearchParams(search);
@@ -16,7 +16,7 @@ export function parseState(search:string):State{
     paid:p.get('paid')==='1'&&p.get('free')!=='1',open:p.get('open')==='1',walk:p.get('walk')==='1',translated:p.get('translated')==='1',query:(p.get('q')||'').slice(0,120),district,date,until:date && until>=date?until:'',
     free:p.get('free')==='1',saved:p.get('saved')==='1',ongoing:false,
     category:category==='exhibition'||category==='performance'||category==='festival'?category:'all'},
-    view:view==='map'||view==='calendar'?view:'list',sort:sort==='starting'||sort==='newest'?sort:'ending',
+    view:view==='map'||view==='calendar'?view:'list',sort:sort==='starting'||sort==='newest'||sort==='price'?sort:'ending',
     month:new Date(day.slice(0,7)+'-01T00:00:00Z'),page:Math.max(1,Math.min(9999,Math.trunc(Number(p.get('page')))||1)),
     showEnded:p.get('ended')==='1'};
 }

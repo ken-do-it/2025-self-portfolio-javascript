@@ -26,7 +26,7 @@ export function overlaps(a:Visit,b:Visit){
 
 export function fits(e:CultureEvent,v:Visit){
  const h=hoursOn(e,v.date),at=minutes(v.time);
- return available(e,v.date) && (!h.sessions.length||h.sessions.includes(at)) && (h.start===undefined || (h.end===undefined?at===h.start||h.sessions.includes(at):at>=h.start))
+ return at+(v.duration??60)<=(h.ends.get(at)??1440)&&available(e,v.date) && (!h.sessions.length||h.sessions.includes(at)) && (h.start===undefined || (h.end===undefined?at===h.start||h.sessions.includes(at):at>=h.start))
   && (h.cutoff===undefined||at<h.cutoff) && (h.end===undefined||at+(v.duration??60)<=h.end);
 }
 export function slots(e:CultureEvent,date:string,today=seoulToday(),now=seoulMinute(),duration=60){
@@ -35,13 +35,13 @@ export function slots(e:CultureEvent,date:string,today=seoulToday(),now=seoulMin
  if(h.start===undefined)return [];
  const candidates=h.sessions.length?h.sessions:h.start!==undefined&&h.end===undefined?[h.start]:
    [Math.max(h.start,Math.ceil(minimum/15)*15)];
- return candidates.filter(n=>n>=minimum&&n+duration<=1440&&(h.end===undefined||n+duration<=h.end)&&(h.cutoff===undefined||n<h.cutoff))
+ return candidates.filter(n=>n>=minimum&&n+duration<=(h.ends.get(n)??1440)&&(h.end===undefined||n+duration<=h.end)&&(h.cutoff===undefined||n<h.cutoff))
    .map(n=>({id:slug(e),date,time:clock(n),duration}));
 }
-export function suggest(e:CultureEvent,from:string,visits:Visit[],today=seoulToday(),now=seoulMinute(),after=0,duration=60){
+export function suggest(e:CultureEvent,from:string,visits:Visit[],today=seoulToday(),now=seoulMinute(),after=0,duration=60,until=e.end){
  let day=firstDay(e,from<today?today:from);
- if(day&&hoursOn(e,day).start===undefined&&!hoursOn(e,day).schedule)return;
- for(let i=0;day && i<=(visits.length+2)*7;i++){
+ if(day&&hoursOn(e,day).start===undefined&&!hoursOn(e,day).schedule&&!e.time?.includes("평일"))return;
+ for(let i=0;day && day<=until && i<=(visits.length+2)*7;i++){
    const v=slots(e,day,after?day:today,Math.max(after,day===today?now:0),duration).find(row=>!visits.some(a=>sameVisit(a,row)));
    if(v)return v;
    day=firstDay(e,addDays(day,1));
@@ -102,4 +102,9 @@ export function selectVisit(e:CultureEvent,date:string,time:string,today=seoulTo
  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||dateKey(date)!==date||!date||date<today||
    (date===today&&minutes(time)<now)||!Number.isInteger(duration)||duration<5||duration>720||minutes(time)+duration>1440||!fits(e,row))return;
  return row;
+}
+
+export function visitLength(raw:string|null){
+ const n=Number(raw);
+ return Number.isInteger(n)&&n>=5&&n<=720?n:60;
 }

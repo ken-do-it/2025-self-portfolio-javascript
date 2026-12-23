@@ -1,3 +1,4 @@
+import {admission,feeText} from '../src/pricing.ts';
 import {getLocalizations} from '../server/localizations.ts';
 import {messages,locales,type Locale} from '../src/i18n.ts';
 import {displayEvent,type Translation} from '../src/translations.ts';
@@ -17,9 +18,12 @@ export function eventPage(original:CultureEvent, shell:string,lang:Locale='ko',f
   const alternates=locales.map(l=>'<link rel="alternate" hreflang="'+l+'" href="'+base+pathFor(original,l)+'">').join('');
   const ended=original.end<seoulToday()?'<meta name="robots" content="noindex,follow">':'';
   const image=safeUrl(event.image,true);
-  const summary=[event.start+' – '+event.end,districtName(event.district,lang),event.place,event.description?.slice(0,120)].filter(Boolean).join(' · ');
+  const fee=admission(original);
+  const offer=fee&&!fee.extra&&!ended?{priceCurrency:'KRW',url:safeUrl(original.url)||url,
+    ...(fee.min===fee.max?{'@type':'Offer',price:fee.min}:{'@type':'AggregateOffer',lowPrice:fee.min,highPrice:fee.max})}:undefined;
+  const summary=[event.start+' – '+event.end,districtName(event.district,lang),event.place,fee?feeText(original,lang):undefined,event.description?.slice(0,120)].filter(Boolean).join(' · ');
   const info={'@context':'https://schema.org','@type':'Event',name:event.title,url,inLanguage:lang,isAccessibleForFree:event.free,startDate:event.start,endDate:event.end,
-    description:event.description||summary,image:image||undefined,location:{'@type':'Place',name:event.place,address:'서울특별시 '+event.district}};
+    offers:offer,description:event.description||summary,image:image||undefined,location:{'@type':'Place',name:event.place,address:'서울특별시 '+event.district}};
   const title=escape(event.title)+' · '+escape(messages[lang].brand);
   return shell.replace('<html lang="ko">','<html lang="'+lang+'">').replace(/<title>.*?<\/title>/,()=>'<title>'+title+'</title>')
     .replace(/<link rel="canonical".*?>/,()=>ended+alternates+'<link rel="canonical" href="'+url+'">')

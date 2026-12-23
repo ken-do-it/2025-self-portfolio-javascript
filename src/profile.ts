@@ -32,6 +32,7 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
  ja:['削除を取り消す','保存・記録・予定を統合（現在の内容を優先）','復元前にバックアップ','下書き'],
  es:['Deshacer borrado','Unir favoritos, diario y visitas (priorizar actuales)','Copia antes de restaurar','Borrador']} as const)[lang];
  let deleted:Entry|undefined;
+ const [stats,last,revision,usage]=({ko:['통계','최근 백업 요청','이전 기록','기기 저장소 사용량'],en:['Stats','Last export requested','Earlier entry','Device storage used'],ja:['統計','最終出力リクエスト','前の記録','保存容量'],es:['Resumen','Última exportación solicitada','Registro anterior','Espacio usado']} as const)[lang];
  let term='',facet='';
  const [rename,annual,search,settings]=({ko:['폴더 이름 변경','연간 요약','기록 검색','백업 및 복원'],en:['Rename folder','Year in review','Search entries','Backup and restore'],ja:['フォルダ名を変更','年間まとめ','記録を検索','バックアップと復元'],es:['Renombrar carpeta','Resumen anual','Buscar entradas','Copia y restauración']} as const)[lang];
  const [cost,include,intro,warning]=({
@@ -91,9 +92,15 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
      for(let n=1;n<=5;n++)stars.append(new Option('★'.repeat(n),String(n)));
      stars.value=String(entry.stars);
      const spent=el('input');spent.type='number';spent.min='0';spent.max='99999999';spent.value=entry.spent?.toString()||'';
-     const note=el('input'),tag=el('input');note.maxLength=200;tag.maxLength=30;note.value=entry.note;tag.value=entry.folder;
+     const note=el('textarea'),tag=el('input');note.rows=4;note.maxLength=1200;tag.maxLength=30;note.value=entry.note;tag.value=entry.folder;
      form.append(el('strong','',entry.title));
      for(const [name,input] of [[visited,date],[rate,stars],[memo,note],[folder,tag],[cost+" (KRW)",spent]] as const){const label=el('label','',name);label.append(input);form.append(label);}
+     const earlier=entries(read('hiken:revisions')).find(r=>r.uid===entry.uid);
+     if(earlier)form.append(button(revision,()=>{
+       if(!confirm(revision+' · '+earlier.note.slice(0,120)+'?'))return;
+       note.value=earlier.note;date.value=earlier.date;stars.value=String(earlier.stars);tag.value=earlier.folder;spent.value=earlier.spent?.toString()||'';
+       note.dispatchEvent(new Event('input',{bubbles:true}));
+     }));
      const submit=el('button','primary',save);submit.type='submit';form.append(submit);
      const others=records.filter(r=>r.uid!==entry.uid);
      let draftKey=resume||'hiken:draft:'+crypto.randomUUID();
@@ -105,7 +112,12 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
      const clear=()=>{try{if(JSON.stringify(read(draftKey))===originalDraft)localStorage.removeItem(draftKey);}catch{/* Keep draft */}};
      form.append(button('× '+draft,()=>{if(confirm(remove+'?')){clear();draw();}}));
      function commit(rows:Entry[]){
-       if(!store(rows))return;clear();deleted=rows.length===others.length?record:undefined;group=term=facet='';month=date.value.slice(0,7);draw();
+       if(!store(rows))return;
+       if(record){
+         const history=entries(read('hiken:revisions')).filter(r=>r.uid!==record.uid);
+         write('hiken:revisions',(rows.length===others.length?history:[record,...history]).slice(0,20));
+       }
+       clear();deleted=rows.length===others.length?record:undefined;group=term=facet='';month=date.value.slice(0,7);draw();
      }
      form.onsubmit=ev=>{ev.preventDefault();commit([{...values(),revision:crypto.randomUUID(),date:date.value,stars:Number(stars.value),note:note.value.trim(),folder:tag.value.trim()},...others]);};
      if(record&&record.uid===entry.uid)form.append(button(remove,()=>{if(confirm(remove+'?'))commit(others);}));
@@ -127,6 +139,17 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    const matches=scope.filter(r=>!facet||fields(r).includes(facet));
    if(records.length)body.append(searchForm,el('strong','',[month||messages[lang].all,facet,matches.length].filter(v=>v!=='').join(' · ')));
    if(records.length){
+     const dashboard=el('details','diary-stats');
+     dashboard.append(el('summary','',stats));
+     const ratings=matches.filter(r=>r.stars);
+     const districts=new Set(matches.map(r=>r.district).filter(Boolean));
+     dashboard.append(el('p','',[total+' '+matches.filter(r=>r.date).length,messages[lang].district+' '+districts.size,'★ '+(ratings.length?(ratings.reduce((n,r)=>n+r.stars,0)/ratings.length).toFixed(1):'—')].join(' · ')));
+     const totals=new Map<string,number>();
+     for(const row of matches)if(row.date&&row.spent!==undefined){
+       const key=row.date.slice(0,7);totals.set(key,(totals.get(key)||0)+row.spent);
+     }
+     for(const [period,value] of [...totals].sort().reverse())dashboard.append(el('p','',period+' · '+value.toLocaleString(lang)+' KRW'));
+     body.append(dashboard);
      const sum=matches.reduce((s,r)=>s+(r.spent||0),0);
      body.append(el('strong','expense',cost+' · '+sum.toLocaleString(lang)+' KRW'));
      const days=el('div','diary-days');
@@ -138,6 +161,12 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    for(const r of matches)body.append(button([r.date,r.title,'★'.repeat(r.stars),r.note,r.folder,r.spent!==undefined?r.spent.toLocaleString(lang)+' KRW':''].filter(Boolean).join(' · '),()=>draw(r.id,r.uid),'journal-entry'));
    body.querySelectorAll<HTMLElement>('.journal-entry').forEach((node,i)=>node.dataset.date=matches[i]!.date);
    const tools=el('details','backup-settings');tools.append(el('summary','',settings));body.append(tools);
+   const history=el('p','muted');
+   const stamp=()=>{const at=read('hiken:backup-at');history.textContent=last+' · '+(typeof at==='number'?new Date(at).toLocaleString(lang):'—');};
+   stamp();tools.append(history);
+   tools.ontoggle=()=>{if(tools.open&&navigator.storage?.estimate&&!tools.querySelector('.storage-use'))void navigator.storage.estimate().then(({usage:n,quota})=>{
+     if(n!==undefined&&quota)tools.append(el('p','storage-use',usage+' · '+(n/1048576).toFixed(1)+' / '+Math.floor(quota/1048576)+' MB'));
+   }).catch(()=>{});};
    const includeDrafts=el('input');includeDrafts.type='checkbox';tools.append(el('p','muted',warning));
    const mode=el('input'),prior=el('input');mode.type=prior.type='checkbox';
    for(const [input,label] of [[includeDrafts,include],[mode,merge],[prior,pre]] as const){const line=el('label');line.append(input,label);tools.append(line);}
@@ -158,7 +187,7 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
      const blob=new Blob([JSON.stringify({version:'hiken-1',data:backup(),drafts:optional})],{type:'application/json'});
      if(blob.size>6000000){alert(error);return;}
      const a=el('a');a.href=URL.createObjectURL(blob);
-     a.download='hiken-personal.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+     a.download='hiken-personal-'+today+'.json';a.click();write('hiken:backup-at',Date.now());stamp();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
    },'full-backup');tools.append(download,file,button(importText,()=>file.click()));
  }
  box.addEventListener('record-visit',ev=>{

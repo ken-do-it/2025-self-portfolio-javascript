@@ -15,7 +15,7 @@ import {read} from './preferences.ts';
 import {distance} from './distance.ts';
 import {fits} from './visits.ts';
 import {clock} from './hours.ts';
-import {alternatives,onlineOnly,venueKey} from './planner.ts';
+import {affordable,alternatives,onlineOnly,venueKey} from './planner.ts';
 export {alternatives,plan} from './planner.ts';
 const labels={
  ko:['문화 코스 만들기','전체','가족','혼자','데이트','전통문화','번역 완료','실내 명시','코스 제안','일정에 추가','시간','조건에 맞는 시간 정보가 부족합니다.'],
@@ -36,7 +36,7 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
  }[lang] as [string,string,string,string];
  const duration=el('select'),buffer=el('select'),onlySaved=el('input');
  onlySaved.type='checkbox';
- for(const n of [30,45,60,90,120])option(duration,String(n),String(n));
+ for(const n of [15,30,45,60,90,120])option(duration,String(n),String(n));
  for(const n of [10,20,30,45,60,90])option(buffer,String(n),String(n));
  duration.value='60';buffer.value='30';
  const departure={ko:'출발 지역',en:'Starting district',ja:'出発エリア',es:'Zona de salida'}[lang];
@@ -79,7 +79,12 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
  option(style,'taste',taste);option(style,'new',fresh);
  style.setAttribute('aria-label',c[0]);excludePast.type='checkbox';toggle.append(excludePast,exclude);
  style.onchange=excludePast.onchange=()=>out.replaceChildren();
- form.append(style,toggle);
+ const [money,foot,lock,renew,warning]=({ko:['최대 예산','도보 중심','고정','나머지 교체','이동 시간 확인'],en:['Budget','Walking','Keep','Replace others','Check travel time'],ja:['予算上限','徒歩中心','固定','他を変更','移動時間を確認'],es:['Presupuesto','A pie','Fijar','Cambiar resto','Revisa el traslado']} as const)[lang];
+ const amount=el('input'),walk=el('input'),footLabel=el('label');
+ amount.type='number';amount.min='0';amount.placeholder=money+' (KRW)';amount.setAttribute('aria-label',amount.placeholder);
+ walk.type='checkbox';footLabel.append(walk,foot);
+ amount.oninput=walk.onchange=()=>out.replaceChildren();
+ form.append(style,toggle,amount,footLabel);
  box.append(el('summary','',c[0]),form,more,el('p','muted',advice),button(c[8],()=>{
    out.replaceChildren();
    if(!day.value||!day.validity.valid||!time.value)return;
@@ -91,10 +96,17 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
    const mode=style.value==='saved'&&!saved.size?'near':style.value;
    const ratings=new Map(journal.slice().reverse().filter(r=>r.stars).map(r=>[r.id,r.stars]));
    if(style.value!==mode)out.append(el('p','muted',fallback));
-   const plans=alternatives(candidates,day.value,start,Number(budget.value)*60,existing,Number(duration.value),Math.max(Number(buffer.value),style.value==='slow'?60:0),area.value,pause.checked,{mode,saved,ratings,visited});
+   const affinity=new Map<string,number>();
+   for(const row of journal)if(row.stars)for(const k of [row.category,row.district]){
+      if(k)affinity.set(k,Math.max(-60,Math.min(60,(affinity.get(k)||0)+12*(row.stars-3))));
+   }
+   if(!amount.validity.valid){amount.reportValidity();return;}
+   const cap=amount.value===''?undefined:Number(amount.value);
+   const plans=alternatives(candidates,day.value,start,Number(budget.value)*60,existing,Number(duration.value),Math.max(Number(buffer.value),style.value==='slow'?60:0),area.value,pause.checked,{mode,saved,ratings,visited,cap,affinity,walk:walk.checked});
    if(!plans.length){out.textContent=c[11];return;}
    for(const [i,{rows}] of plans.entries()){
      const panel=el('section','course-card');
+     const fixed=new Set<Visit>();
      function paint(){
      panel.replaceChildren();
      const stops=rows.filter(v=>v.id!==pauseID);
@@ -105,6 +117,7 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
      const waiting=end-minutes(first.time)-rows.reduce((sum,v)=>sum+v.duration!,0);
      panel.append(el('strong','',(mode===style.value?style.selectedOptions[0]!.text:near)+' · '+first.time+'–'+clock(end)+' · '+(end-minutes(first.time))+' min'));
      panel.append(el('p','',travel+' '+waiting+' min · '+rest+' '+(rows.length-stops.length)*45+' min'));
+     if(chosen.some((e,i)=>i>0&&distance(chosen[i-1]!,e)*15>Number(buffer.value)))panel.append(el('p','warning',warning));
      panel.append(el('h3','',String.fromCharCode(65+i)+' · '+km.toFixed(1)+' km'));
      for(const v of rows){
        const e=index.get(v.id);
@@ -114,12 +127,24 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
        if(rows.some(v=>v.date<seoulToday()||v.date===seoulToday()&&minutes(v.time)<seoulMinute())){out.textContent=c[11];return;}
        accept(rows);
      },'primary'));
+     const replace:(()=>void)[]=[];
      for(const [k,v] of stops.entries()){
+       const keep=button(v.time+' · '+lock,()=>{if(fixed.has(v))fixed.delete(v);else fixed.add(v);paint();},'lock-stop');
+       keep.setAttribute('aria-pressed',String(fixed.has(v)));panel.append(keep);
+       if(fixed.has(v))continue;
+       const swapWith=()=>{
        const swaps=candidates.filter(e=>e.latitude!==undefined&&e.longitude!==undefined&&!onlineOnly(e)&&
         (!area.value||k>0||e.district===area.value)&&!stops.some(s=>s.id===slug(e))&&!existing.some(s=>s.date===v.date&&s.id===slug(e))&&
-        hoursOn(e,v.date).start!==undefined&&fits(e,v)&&[stops[k-1],stops[k+1]].every(n=>!n||distance(e,index.get(n.id)!)<=5));
-       if(swaps.length)panel.append(button(v.time+' · '+swap,()=>{v.id=slug(swaps[0]!);paint();},'swap-stop'));
+        hoursOn(e,v.date).start!==undefined&&fits(e,v)&&[stops[k-1],stops[k+1]].every(n=>!n||distance(e,index.get(n.id)!)<=Math.min(5,walk.checked?Number(buffer.value)/15:5))&&affordable(stops.map(s=>s===v?e:index.get(s.id)!),cap));
+       return swaps[0];
+       };
+       if(swapWith()){
+         const run=()=>{const item=swapWith();if(item)v.id=slug(item);};
+         replace.push(run);
+         panel.append(button(v.time+' · '+swap,()=>{run();paint();},'swap-stop'));
+       }
      }
+     if(replace.length)panel.append(button(renew,()=>{replace.forEach(run=>run());paint();},'renew-course'));
      }
      paint();out.append(panel);
    }

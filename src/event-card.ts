@@ -1,3 +1,4 @@
+import {feeText} from './pricing.ts';
 import {suggest} from './visits.ts';
 import {status,hours,hourLabels} from './hours.ts';
 import { el, button } from './dom.ts';
@@ -11,7 +12,7 @@ import { safeUrl, seoulToday } from './events.ts';
 import { displayEvent, translationCopy } from './translations.ts';
 import { formatEventDate } from './format.ts';
 export function eventCard(e: CultureEvent, locale: Locale, translations: TranslationMap, saved: Set<string>,
-  bookmark: (e: CultureEvent, b: HTMLButtonElement) => void, showDetail: (e: CultureEvent) => void,selected=seoulToday(),visited=false,after=0) {
+  bookmark: (e: CultureEvent, b: HTMLButtonElement) => void, showDetail: (e: CultureEvent) => void,selected=seoulToday(),visited=false,after=0,until=e.end) {
   const t = () => messages[locale], formatted = (key:string) => formatEventDate(key, locale);
   const shortDate=(value:string)=>formatEventDate(value,locale,{month:'short',day:'numeric'});
   const sameYear=e.start.slice(0,4)===e.end.slice(0,4)&&e.start.slice(0,4)===seoulToday().slice(0,4);
@@ -23,8 +24,7 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   const save = button(saved.has(e.id) ? '♥' : '♡', () => bookmark(e, save), 'bookmark');
   save.dataset.event=slug(e);
   save.setAttribute('aria-label', saved.has(e.id) ? t().unsave : t().save); save.setAttribute('aria-pressed', String(saved.has(e.id))); poster.append(save);
-  const body = el('div', 'card-body'); const badges = el('div', 'badges'); badges.append(el('span', 'badge', t()[e.category])); if (e.free) badges.append(el('span', 'badge free', t().free));
-  else if(e.fee) badges.append(el('span','badge paid',{ko:'유료',en:'Paid',ja:'有料',es:'De pago'}[locale]));
+  const body = el('div', 'card-body'); const badges = el('div', 'badges'); badges.append(el('span', 'badge', t()[e.category])); badges.append(el('span',e.free?'badge free':'badge paid',feeText(e,locale)));
   const title = el('h3', '', display.title); title.lang = fields?.title !== undefined ? locale : 'ko'; const venue = el('p', 'venue', display.place); venue.lang = fields?.place !== undefined ? locale : 'ko';
   if (locale !== 'ko' && fields?.title === undefined) badges.append(el('span', 'translation-pending', translationCopy[locale].pending));
   body.append(badges, title, el('p', 'dates', e.start === e.end ? printDate(e.start) : `${printDate(e.start)} — ${printDate(e.end)}`), venue, button(`${t().detail} ↗`, () => showDetail(e), 'detail-link'));
@@ -51,7 +51,8 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   link.addEventListener('click',ev=>{ if(!ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey){ev.preventDefault();showDetail(e);} });
   title.replaceChildren(link);
   if(visited)badges.append(el('span','badge',{ko:'방문 완료',en:'Visited',ja:'訪問済み',es:'Visitado'}[locale]));
-  const visit=selected&&suggest(e,selected,[],undefined,undefined,after);
+  if(badges.children.length>3){const detail=Array.from(badges.children).slice(3);for(const node of detail)node.remove();venue.after(el('small','card-notes',detail.map(n=>n.textContent).join(' · ')));}
+  const visit=selected&&suggest(e,selected,[],undefined,undefined,after,60,until);
   if(visit){
     const label={ko:'방문 계획',en:'Plan visit',ja:'訪問予定',es:'Planificar'}[locale];
     const planButton=button(label+' · '+visit.date.slice(5)+' '+visit.time,()=>{
@@ -60,7 +61,7 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
       picker?.focus();picker?.scrollIntoView({block:'center'});
     },'card-plan');
     planButton.addEventListener('refresh-time',()=>{
-      const next=suggest(e,selected,[],undefined,undefined,after);
+      const next=suggest(e,selected,[],undefined,undefined,after,60,until);
       if(!next)planButton.remove();
       else planButton.textContent=label+' · '+next.date.slice(5)+' '+next.time;
     });

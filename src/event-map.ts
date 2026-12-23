@@ -1,3 +1,4 @@
+import {read,write} from './preferences.ts';
 import {safeUrl} from './events.ts';
 import {formatEventDate} from './format.ts';
 import {distance} from './distance.ts';
@@ -21,8 +22,9 @@ export {point,cluster} from './geometry.ts';
 let locatedAt=0,expiry=0;
 let nearbyPosition:GeolocationCoordinates|undefined,nearbyRadius=0;
 const zoomMemory=new Map<string,{level:number;x:number;y:number}>();
+let restoreExpanded=false;
 export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Locale,translations:TranslationMap,initial:string,open:(e:CultureEvent)=>void,
-  select:(key:string)=>void,saved:Set<string>,bookmark:(e:CultureEvent,b:HTMLButtonElement)=>void,planFrom:(area:string)=>void) {
+  pick:(key:string)=>void,saved:Set<string>,bookmark:(e:CultureEvent,b:HTMLButtonElement)=>void,planFrom:(area:string)=>void) {
   const c=discovery[locale], root=el('section','event-map');
   const board=el('div','map-board'), panel=el('div','map-list');
   const map=svg('svg',{viewBox:'0 0 700 620',role:'group','aria-label':c.map});
@@ -68,8 +70,34 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   const reset=button('1:1',()=>resize(-3),'zoom-reset');
   reset.setAttribute('aria-label',messages[locale].reset);
   zoom.append(reset);
+  const [fullText,exitText,starText,onlyText]=({ko:['지도 크게','축소 보기','즐겨찾기','즐겨찾는 장소만'],en:['Expand map','Exit map','Favorite','Favorite places only'],ja:['地図を拡大','戻る','お気に入り','お気に入りの会場'],es:['Ampliar mapa','Volver','Favorito','Solo lugares favoritos']} as const)[locale];
+  const stored=read('hiken:venues');
+  const places=new Set<string>(Array.isArray(stored)?stored.filter(s=>typeof s==='string').slice(0,100):[]);
+  function favorite(key:string,title:string){
+    const btn=button('',()=>{
+      if(places.has(key))places.delete(key);
+      else if(places.size<100)places.add(key);else return;
+      write('hiken:venues',[...places]);paint();
+      if(only.checked)draw(initial);
+    },'venue-star');
+    function paint(){
+      btn.textContent=(places.has(key)?'★ ':'☆ ')+title;
+      btn.setAttribute('aria-pressed',String(places.has(key)));
+      btn.setAttribute('aria-label',starText+' · '+title);
+    }
+    paint();return btn;
+  }
+  const only=el('input'),label=el('label');only.type='checkbox';only.onchange=()=>draw(initial);label.append(only,onlyText);
+  const expand=button(fullText,()=>{
+    const expanded=root.classList.toggle('map-expanded');
+    expand.textContent=expanded?exitText:fullText;
+    expand.setAttribute('aria-pressed',String(expanded));
+  },'map-expand');
+  const select=(key:string)=>{restoreExpanded=root.classList.contains('map-expanded');pick(key);};
+  if(restoreExpanded){restoreExpanded=false;expand.click();requestAnimationFrame(()=>expand.focus());}
+  root.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&root.classList.contains('map-expanded')){expand.click();expand.focus();}});
   const summary=el('div','area-summary');
-  board.append(summary);
+  board.append(expand,summary);
   board.append(info,zoom,frame,keys,credit);
   let origin=nearbyPosition && Date.now()-locatedAt<600000?nearbyPosition:undefined;
   function scheduleExpiry(){
@@ -110,12 +138,13 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
     fold.textContent=messages[locale].list+(panel.hidden?' ＋':' −');
   }
   syncFold();
-  side.append(picker,locate,status,radius,fold,panel); root.append(board,side);
+  side.append(label,picker,locate,status,radius,fold,panel); root.append(board,side);
   function draw(area:string) {
     radius.hidden=!origin;
     locate.textContent=origin?back:near;
     groups.clear();
-    const within=origin&&nearbyRadius?events.filter(e=>distance(origin!,e)<=nearbyRadius):events;
+    const scope=only.checked?events.filter(e=>places.has(e.district)||places.has(e.district+'|'+e.place.trim())):events;
+    const within=origin&&nearbyRadius?scope.filter(e=>distance(origin!,e)<=nearbyRadius):scope;
     for(const e of within){
       if(!groups.has(e.district))groups.set(e.district,[]);
       groups.get(e.district)!.push(e);
@@ -167,6 +196,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
       summary.append(el('strong','',areaTitle+' · '+list.length+' / '+messages[locale].free+' '+list.filter(e=>e.free).length+' / '+messages[locale].paid+' '+list.filter(e=>!e.free&&e.fee).length));
       const sections=(['festival','exhibition','performance'] as const).map(k=>({k,n:list.filter(e=>e.category===k).length})).filter(g=>g.n).sort((a,b)=>b.n-a.n);
       if(sections.length)summary.append(el('small','',sections.map(g=>messages[locale][g.k]+' '+g.n).join(' · ')));
+      if(area)summary.append(favorite(area,areaTitle));
       if(area)summary.append(button({ko:'이 지역에서 코스 만들기',en:'Plan from here',ja:'ここからコースを作成',es:'Crear ruta desde aquí'}[locale],()=>planFrom(area),'plan-from'));
       if(count)count.textContent=list.length.toLocaleString(locale)+' '+messages[locale].count;
       panel.setAttribute('aria-label',messages[locale].results+' · '+list.length);
@@ -176,7 +206,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
         panel.append(button('↗ '+(wider?wider+' km':messages[locale].all),()=>{nearbyRadius=wider;radius.value=String(wider);draw(area);},'expand-radius'));
       }
       if(!list.length)panel.append(el('p','muted',messages[locale].empty));
-      if(list!==items) panel.append(button('← '+districtName(area,locale)+' · '+items.length,()=>rows(items)));
+      if(list!==items) panel.append(button('← '+areaTitle+' · '+items.length,()=>rows(items)));
       const ordered=origin?[...list].sort((a,b)=>distance(origin!,a)-distance(origin!,b)):list;
       const venues=new Map<string,CultureEvent[]>();
       for(const e of ordered){
@@ -212,7 +242,12 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
         const route=el('a','','Google Maps ↗');
         route.href=mapLinks(e).google;route.target='_blank';route.rel='noopener noreferrer';
         const group=venues.get(e.district+'|'+(e.place.trim()||e.id))!;
-        if(group.length>1&&group[0]===e)panel.append(el('strong','venue-group',displayEvent(e,translations.get(e.id)).place+' · '+group.length));
+        if(group[0]===e&&e.place.trim()){
+          const name=displayEvent(e,translations.get(e.id)).place;
+          const head=el('div','venue-group');head.append(favorite(e.district+'|'+e.place.trim(),name));
+          if(group.length>1)head.append(button(String(group.length)+' ↗',()=>rows(group),'venue-only'));
+          panel.append(head);
+        }
         row.onfocus=row.onpointerenter=()=>{
           const pin=dots.findIndex(p=>p.events.includes(e));
           map.querySelectorAll('g[role=button]').forEach((g,i)=>g.classList.toggle('venue-focus',i===pin));

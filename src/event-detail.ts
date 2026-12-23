@@ -1,3 +1,5 @@
+import {reservation} from './hours.ts';
+import {feeText} from './pricing.ts';
 import {read,write} from './preferences.ts';
 import {seoulToday} from './events.ts';
 import type { CultureEvent } from './events.ts';
@@ -40,10 +42,11 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   if(hours(e).booking)dialog.append(el('span','badge end-badge',hourLabels[locale].book));
   dialog.append(heading);
   const dl = el('dl');
-  const values = { place: el('dd', '', e.place), fee: el('dd', '', e.free ? t().free : e.fee || t().unknown), audience: el('dd', '', e.audience || t().unknown), time: el('dd', '', e.time || t().unknown) };
+  const values = { place: el('dd', '', e.place), fee: el('dd', '', e.fee || t().unknown), audience: el('dd', '', e.audience || t().unknown), time: el('dd', '', e.time || t().unknown) };
   dl.append(el('dt', '', t().period), el('dd', '', e.start === e.end ? formatted(e.start) : `${formatted(e.start)} — ${formatted(e.end)}`));
-  for (const key of ['time', 'fee', 'place', 'audience'] as const) { if(!e[key] && !(key==='fee' && e.free))continue; dl.append(el('dt', '', key === 'time' ? x().time : t()[key]), values[key]); }
+  for (const key of ['time', 'fee', 'place', 'audience'] as const) { if(!e[key]||key==='fee'&&e.fee.trim()==='무료')continue; dl.append(el('dt', '', key === 'time' ? x().time : t()[key]), values[key]); }
   const description = el('p', 'program', e.description || summary(e,locale)); description.lang = e.description?'ko':locale;
+  dl.prepend(el('dt','',{ko:'관람 안내',en:'Admission',ja:'観覧案内',es:'Acceso'}[locale]),el('dd','fee-summary',feeText(e,locale)+' · '+reservation(e,locale)));
   dialog.append(dl, el('h3', '', x().description), description);
   if(/휴관|휴무|사전\s*예약|예약\s*필수/.test([e.time,e.description,e.fee].join(' '))){
     dl.before(el('p','visit-note',{ko:'방문 전 휴관일·예약 조건을 공식 안내에서 확인하세요.',en:'Check closures and booking requirements before visiting.',ja:'休館日と予約条件を公式サイトでご確認ください。',es:'Consulta los cierres y requisitos de reserva antes de ir.'}[locale]));
@@ -58,7 +61,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
       heading.textContent = display.title; heading.lang = fields.title !== undefined ? locale : 'ko';
       description.textContent = display.description || summary(display,showingTranslation?locale:'ko'); description.lang = fields.description !== undefined || (!display.description && showingTranslation) ? locale : 'ko';
       for (const key of ['time', 'fee', 'place', 'audience'] as const) {
-        values[key].textContent = key === 'fee' && e.free ? t().free : display[key] || t().unknown;
+        values[key].textContent = display[key] || t().unknown;
         values[key].lang = fields[key] !== undefined || key === 'fee' && e.free ? locale : 'ko';
       }
       translate.textContent = showingTranslation ? x().original : x().translated;
@@ -147,6 +150,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
     if(target==='.related'&&!nearby.length||target==='.visit-picker'&&e.end<seoulToday())continue;
     jump.append(button(locale==='es'?(target==='.map-panel'?'Mapa':target==='.related'?'Zona':name):name,()=>{
       const section=dialog.querySelector<HTMLElement>(target);
+      if(section?.parentElement instanceof HTMLDetailsElement)section.parentElement.open=true;
       if(section){section.tabIndex=-1;section.focus();section.scrollIntoView({block:'center'});}
     }));
   }

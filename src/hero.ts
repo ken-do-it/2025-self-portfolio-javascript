@@ -25,12 +25,14 @@ export function buildHero(hero:HTMLElement,copy:HTMLElement,explore:HTMLButtonEl
     const img = el('img'); img.src = safeUrl(featured.image, true); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.fetchPriority = 'high'; img.loading='lazy'; img.addEventListener('error', () => img.remove());
     const featuredTitle = el('h2', '', displayEvent(featured, translations.get(featured.id)).title); featuredTitle.lang = translations.get(featured.id)?.title !== undefined ? locale : 'ko';
     const caption = el('div', 'feature-caption'); caption.append(el('span', 'feature-label', x().featured), featuredTitle, el('p', '', `${districtName(featured.district,locale)} · ${formatted(featured.start)}`), button(`${t().detail} ↗`, () => showDetail(featured), 'feature-button'));
+    const proposed=suggest(featured,today,[],today);
+    if(proposed)caption.insertBefore(el('strong','feature-time',proposed.date.slice(5).replace('-','.')+' · '+proposed.time+' KST'),caption.querySelector('button'));
     graphic.append(img, caption);
   } else { graphic.append(el('span', 'hero-lettering', '서울'), el('p', '', x().edition)); }
   hero.dataset.season=['winter','spring','summer','autumn','winter'][Math.floor(Number(today.slice(5,7))/3)]!;
   hero.append(copy, graphic);
   const stats = el('div', 'culture-stats');
-  for (const [value, text] of [[current.length, x().upcoming], [current.filter(e => e.free).length, x().freeEvents], [new Set(current.map(e => e.district).filter(Boolean)).size, x().districts]]) { const stat = el('div'); stat.append(el('strong', '', Number(value).toLocaleString(locale)), el('span', '', String(text))); stats.append(stat); }
+  for (const [value, text] of [[current.length, x().upcoming], [current.filter(e => e.free).length, x().freeEvents], [new Set(current.map(e => e.district).filter(Boolean)).size, x().districts]]) { const stat = el('div'); const action=el('button');action.type='button';stat.append(action);action.append(el('strong', '', Number(value).toLocaleString(locale)), el('span', '', String(text))); stats.append(stat); }
   return {stats,browse};
 
 }

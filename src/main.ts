@@ -1,3 +1,5 @@
+import {compare} from './compare.ts';
+import {priceRank} from './pricing.ts';
 import {autocomplete} from './autocomplete.ts';
 import {hoursOn} from './hours.ts';
 import {profile,entries} from './profile.ts';
@@ -39,7 +41,7 @@ let locale: Locale = locales.includes(storedLocale as Locale) ? storedLocale as 
 const storedSaved = read('hiken:saved');
 const saved = new Set<string>(Array.isArray(storedSaved) ? storedSaved.filter((s): s is string => typeof s === 'string').slice(0, 500) : []);
 let events: CultureEvent[] = [], loading = true, error = '', updated = '', partial = false, page = 1, view: 'list' | 'calendar' | 'map' = 'list';
-let stale = false, offline = false, sort: 'ending' | 'starting' | 'newest' = 'ending';
+let stale = false, offline = false, sort: 'ending' | 'starting' | 'newest' | 'price' = 'ending';
 let translations: TranslationMap = new Map(), loadVersion = 0, translationUnavailable = false;
 let month = new Date(`${seoulToday().slice(0, 7)}-01T00:00:00Z`);
 let filters: Filters = { query: '', category: 'all', district: '', date: '', ongoing: false, free: false, saved: false };
@@ -93,6 +95,7 @@ function bookmark(e: CultureEvent, b: HTMLButtonElement) {
   if (feedback) feedback.replaceChildren(el('span','',saved.has(e.id) ? '♥ ' + t().saved : t().unsave));
   if (filters.saved || storageFailed) renderResults();
 }
+let currentList:CultureEvent[]=[];
 function showDetail(event: CultureEvent) {
   const previousY=window.scrollY;
   const opener=document.activeElement instanceof HTMLElement?document.activeElement:null;
@@ -109,6 +112,16 @@ function showDetail(event: CultureEvent) {
   const related=events.filter(e=>e.id!==event.id && e.district===event.district && e.end>=day).sort((a,b)=>Number(b.place===event.place)-Number(a.place===event.place)).slice(0,3)
     .map(e=>({title:displayEvent(e,translations.get(e.id)).title,open:()=>showDetail(e)}));
   const dialog=showEventDetail(event,locale,translations.get(event.id),related);
+  const index=currentList.findIndex(row=>row.id===event.id);
+  if(index>=0&&!homeMode&&view==='list'){
+    const nav=el('nav','event-pager');
+    const labels=({ko:['← 이전 행사','다음 행사 →'],en:['← Previous','Next →'],ja:['← 前へ','次へ →'],es:['← Anterior','Siguiente →']} as const)[locale];
+    for(const offset of [-1,1]){
+      const other=currentList[index+offset];
+      if(other)nav.append(button(labels[offset<0?0:1],()=>{dialog.close();showDetail(other);}));
+    }
+    dialog.querySelector('.detail-actions')?.before(nav);
+  }
   const fav=button('',()=>{
     bookmark(event,fav);
     sync();
@@ -129,7 +142,7 @@ function showDetail(event: CultureEvent) {
   }
   sync();
   dialog.querySelector('.detail-actions')?.prepend(fav);
-  attachPlan(dialog,event,requested,locale,()=>{if(filters.saved)renderResults();},afterMinute(filters.query));
+  attachPlan(dialog,event,requested,locale,()=>{if(filters.saved)renderResults();},afterMinute(filters.query),visitWindow(filters,seoulToday()).until);
   dialog.addEventListener('close',()=>{
     if (!document.querySelector('dialog[open]')) {
       updateShelf();
@@ -187,7 +200,7 @@ function renderResults() {
   const available=filters.translated && locale!=='ko'?events.filter(e=>translationComplete(e,translations.get(e.id))):events;
   const now=seoulToday();
   const rank=filters.query?relevance(filters.query,translations):()=>0;
-  const order = (a:CultureEvent, b:CultureEvent) => rank(a,b) || (sort === 'ending' ? a.end.localeCompare(b.end) : sort === 'newest' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start));
+  const order = (a:CultureEvent, b:CultureEvent) => (sort==='price'?priceRank(a)-priceRank(b):0)||rank(a,b) || (sort === 'ending' ? a.end.localeCompare(b.end) : sort === 'newest' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start));
   let result = filterEvents(available, filters, saved, now, translations).sort(order);
   if(filters.saved){
     const navigation=el('nav','personal-nav');
@@ -214,6 +227,7 @@ function renderResults() {
     }
     host.append(tabs); result=showEnded?ended:current;
   }
+  currentList=result;
   const count = el('p', 'result-count', `${result.length.toLocaleString(locale)} ${t().count}`); count.tabIndex=-1; count.setAttribute('role', 'status'); host.append(count);
   if (view === 'calendar') renderCalendar(host, locale, filters.saved?available.filter(e=>(e.end<now)===showEnded):available, filters, saved, translations, month, renderResults, chooseDate);
   if(view==='map'){
@@ -299,8 +313,9 @@ function renderResults() {
   });
   paint();host.append(modes); const pages = Math.ceil(result.length / 12); page = Math.min(page, pages); syncUrl();
   const visited=new Set(entries(read('hiken:journal')).filter(row=>row.date).map(row=>row.id));
-  const after=afterMinute(filters.query);
-  result.slice((page - 1) * 12, page * 12).forEach(e => grid.append(eventCard(e, locale, translations, saved, bookmark, showDetail,visitDay(e,filters,now),visited.has(slug(e)),after))); host.append(grid);
+  const after=afterMinute(filters.query),windowDates=visitWindow(filters,now);
+  const shown=result.slice((page-1)*12,page*12);
+  shown.forEach(e => grid.append(eventCard(e, locale, translations, saved, bookmark, showDetail,visitDay(e,filters,now,windowDates,after),visited.has(slug(e)),after,windowDates.until))); host.append(grid);compare(host,grid,shown,events,locale,translations,showDetail);
   if (pages > 1) {
     const nav = el('nav', 'pagination'); nav.setAttribute('aria-label', t().page);
     const prev = button(`← ${t().previous}`, () => { page--; syncUrl(true);renderResults(); focusResults(); }); prev.disabled = page === 1;
@@ -337,6 +352,9 @@ function render() {
   main.append(hero);
   const {stats,browse}=buildHero(hero,copy,explore,locale,homeMode?current:[],today,translations,showDetail);
   if(homeMode && !loading && !error){
+    stats.querySelectorAll('button').forEach((node,i)=>node.onclick=()=>{
+      exploreMode();filters={...parseState('').filters,free:i===1};view=i===2?'map':'list';page=1;syncUrl(true);render();focusResults();
+    });
     main.append(stats);
     if(stale||offline)main.append(button(offline?x().offline:x().stale,()=>void load(),'notice'));
   }
@@ -402,7 +420,7 @@ function render() {
   free.setAttribute('aria-pressed',String(filters.free)); quick.append(free);
   const bar = el('div', 'section-bar'); bar.append(el('h2', '', filters.saved ? t().saved : t().results));
   const sortSelect = el('select'); sortSelect.setAttribute('aria-label', x().sort);
-  for (const key of ['ending', 'starting', 'newest'] as const) { const option = el('option', '', x()[key]); option.value = key; option.selected = sort === key; sortSelect.append(option); }
+  for (const key of ['ending', 'starting', 'newest','price'] as const) { const option = el('option', '', key==='price'?{ko:'최저가순',en:'Lowest price',ja:'価格の安い順',es:'Precio menor'}[locale]:x()[key]); option.value = key; option.selected = sort === key; sortSelect.append(option); }
   sortSelect.addEventListener('change', () => { sort = sortSelect.value as typeof sort; apply(); }); bar.append(sortSelect);
   const views = el('div', 'view-toggle'); (['list', 'calendar', 'map'] as const).forEach(v => { const b = button(v === 'map' ? discovery[locale].map : t()[v], () => { view = v; for (const node of views.children) { node.classList.toggle("active",node === b); node.setAttribute("aria-pressed",String(node === b)); } apply(); }, view === v ? 'active' : ''); b.setAttribute('aria-pressed', String(view === v)); views.append(b); }); bar.append(views);
   const tools=searchTools(locale,currentPath,path=>{
@@ -444,7 +462,23 @@ function render() {
       el('p','',active+' · '+current.length),el('p','',check+' · '+current.filter(e=>hoursOn(e,e.start>today?e.start:today).start===undefined).length));
     const missing={ko:'지도 좌표 없음',en:'No coordinates',ja:'座標なし',es:'Sin coordenadas'}[locale];
     panel.append(el('p','',missing+' · '+current.filter(e=>e.latitude===undefined||e.longitude===undefined).length));
-    if(locale!=='ko')panel.append(el('p','',translationCopy[locale].pending+' · '+current.filter(e=>!translations.get(e.id)?.title).length));
+    if(locale!=='ko'){
+      const pending=current.filter(e=>!translationComplete(e,translations.get(e.id)));
+      const list=el('details','pending-events');
+      list.append(el('summary','',translationCopy[locale].pending+' · '+pending.length));
+      let offset=0;
+      function append(){
+        more.remove();
+        for(const row of pending.slice(offset,offset+10)){
+          const fields=translations.get(row.id);
+          list.append(button(displayEvent(row,fields).title+' · '+(fields?.title?x().description:t().detail),()=>showDetail(row)));
+        }
+        offset+=10;if(offset<pending.length)list.append(more);
+      }
+      const more=button('＋ 10',append);
+      list.ontoggle=()=>{if(list.open&&!offset)append();};
+      panel.append(list);
+    }
     if(stale||offline)panel.append(el('p','',offline?x().offline:x().stale));
     if(partial)panel.append(el('p','',partialLabel));
     footer.append(panel);

@@ -1,4 +1,4 @@
-import { build } from 'esbuild';
+import { build,transform } from 'esbuild';
 import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -11,7 +11,8 @@ await cp('public', 'dist', { recursive: true });
 await import('./icons.ts');
 const bundle = await build({ entryPoints: ['src/main.ts'], outdir: 'dist/assets', entryNames: '[name]-[hash]', splitting:true,chunkNames:'[name]-[hash]', metafile: true, bundle: true, minify: true, target: 'es2022', format: 'esm' });
 const js = '/' + Object.keys(bundle.metafile.outputs).find(file => file.includes('/main-') && file.endsWith('.js'))!.replace(/^dist\//, '');
-const css = Buffer.concat(await Promise.all(['public/style.css','src/explore.css'].map(file=>readFile(file))));
+const rawCss = Buffer.concat(await Promise.all(['public/style.css','src/explore.css'].map(file=>readFile(file))));
+const css=Buffer.from((await transform(rawCss.toString(),{loader:'css',minify:true,target:'es2022'})).code);
 const cssUrl = `/assets/style-${createHash('sha256').update(css).digest('hex').slice(0, 12)}.css`;
 await writeFile(`dist${cssUrl}`, css);
 await rm('dist/style.css');

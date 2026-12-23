@@ -1,13 +1,13 @@
+import {admission} from './pricing.ts';
 import type {CultureEvent} from './events.ts';
 import type {Locale} from './i18n.ts';
 
 export function prices(rows:(CultureEvent|undefined)[]){
  let amount=0,unknown=0;
  for(const row of rows){
-   if(row?.free)continue;
-   const match=row?.fee?.trim().match(/^(?:\d{1,3}(?:,\d{3})+|\d{1,8})\s*원$/);
-   if(!match){unknown++;continue;}
-   amount+=Number(match[0].replace(/[^\d]/g,''));
+   const p=row&&admission(row);
+   if(!p||p.extra||p.min!==p.max){unknown++;continue;}
+   amount+=p.min;
  }
  return {amount,unknown};
 }

@@ -50,10 +50,10 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         await click(width<=700?'.dock button:last-child':'.nav-links button:last-child');
         await visible('.bookmark[aria-pressed=true]');
         await click('.profile summary');await first('.journal>select').selectOption({index:1});
-        await first('.journal-edit select').selectOption('5');await first('.journal-edit input:not([type])').fill('private-review');
+        await first('.journal-edit select').selectOption('5');await first('.journal-edit textarea').fill('private-review');
         await click('.profile summary');await click('.profile summary');await click('.resume-draft');
         assert.equal(await first('.journal-edit select').inputValue(),'5');
-        assert.equal(await first('.journal-edit input:not([type])').inputValue(),'private-review');
+        assert.equal(await first('.journal-edit textarea').inputValue(),'private-review');
         await click('.journal-edit .primary');await visible('.journal-entry');await fit();await click('.profile summary');
         await click('.course summary');await first('.route-style').selectOption('mix');await click('.fine-tune summary');await visible('.course-option select');await fit();await click('.course summary');const allowNext=d=>d.accept();p.on('dialog',allowNext);
         await click('.add-visit');p.off('dialog',allowNext);await visible('.visit');await fit();
@@ -91,7 +91,15 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         await click('.tool-menu>summary');await click('.search-tools>button:nth-child(2)');await visible('.search-tools details[open]');
         await click('.reset');await click('.tool-menu>summary');await click('.search-tools summary');await click('.search-tools details button');
         assert.equal(await first('input[type=search]').inputValue(),query);
-        await click('.reset');await click('.formats button:first-child');await fit();await click('.formats button:last-child');await click(width<=700?'.dock button:nth-child(3)':'.view-toggle button:last-child');
+        await click('.reset');await click('.formats button:first-child');await fit();await click('.formats button:last-child');
+        await visible('.compare-toggle');
+        if(await p.locator('.compare-toggle').count()>=3){
+          for(let n=1;n<=3;n++)await click('.event-card:nth-child('+n+') .compare-toggle');
+          await click('.compare-open');await visible('.compare-columns');
+          assert.equal(await p.locator('.compare-columns section').count(),3);
+          await click('.compare-dialog .close');await click('.compare-strip button:last-child');
+        }
+        await click(width<=700?'.dock button:nth-child(3)':'.view-toggle button:last-child');
         await visible('.map-board g');await fit();
         assert.ok(await p.locator('.venue-card').count()<=20);
         await click('.zoom-in');await visible('.map-frame.large');
@@ -100,7 +108,9 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
           const rs=nodes.map(n=>n.getBoundingClientRect());
           return rs.every((a,i)=>rs.slice(i+1).every(b=>Math.hypot(a.x+a.width/2-b.x-b.width/2,a.y+a.height/2-b.y-b.height/2)>=(a.width+b.width)/2));
         }),'overlapping map targets');
-        await click('.map-board g');await visible('.map-hint strong');
+        await click('.map-expand');await click('.map-board g');await visible('.map-expanded .map-hint strong');
+        await click('.venue-star');assert.equal(await first('.venue-star').getAttribute('aria-pressed'),'true');
+        await click('.map-expand');await fit();
         const district=new URL(p.url()).searchParams.get('district');assert.ok(district);
         const total=await first('.result-count').textContent();
         await click('.map-board g');await visible('.venue-card a');await visible('.map-board g[aria-pressed=true]');

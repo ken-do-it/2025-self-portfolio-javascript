@@ -1,4 +1,4 @@
-import {prices} from './plan-export.ts';
+import {admission,won} from './pricing.ts';
 import {available,firstDay,status,hours,hoursOn} from './hours.ts';
 import {districts} from './districts.ts';
 import type {Filters,CultureEvent} from './events.ts';
@@ -29,7 +29,7 @@ function initials(s:string){
  return [...s].map(c=>/[가-힣]/.test(c)?'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[Math.floor((c.charCodeAt(0)-44032)/588)]:c).join('').replace(/\s/g,'');
 }
 export function afterMinute(query:string){
- return Math.max(0,...words(query).filter(t=>/^after([01]?\d|2[0-3])$/.test(t)).map(t=>Number(t.slice(5))*60));
+ return Math.max(0,...words(query).map(threshold));
 }
 export function matchingDay(e:CultureEvent,from:string,to:string|undefined,min:number){
  const start=from>e.start?from:e.start;
@@ -42,11 +42,24 @@ export function matchingDay(e:CultureEvent,from:string,to:string|undefined,min:n
  }
  return '';
 }
+function threshold(token:string){
+ const match=token.match(/^after([01]?\d|2[0-3])(?:m([0-5]\d))?$/);
+ return match?Number(match[1])*60+Number(match[2]||0):-1;
+}
 function words(input:string){
  return normalize(input.trim())
-   .replace(/(\d),(\d{3})/g,'$1$2')
+   .replace(/(오전|오후)\s*(1[0-2]|[1-9])\s*시\s*([0-5]?\d)\s*분\s*이후/g,(_,ap,h,m)=>' after'+(Number(h)%12+(ap==='오후'?12:0))+'m'+m.padStart(2,'0')+' ')
+   .replace(/after\s*(1[0-2]|[1-9]):([0-5]\d)\s*(am|pm)/g,(_,h,m,ap)=>' after'+(Number(h)%12+(ap==='pm'?12:0))+'m'+m+' ')
+   .replace(/(?:after\s*|despues de las\s*)([01]?\d|2[0-3]):([0-5]\d)|([01]?\d|2[0-3])(?:時|:)([0-5]\d)(?:分)?(?:以降|\s*이후)/g,(_,a,b,c,d)=>' after'+(a||c)+'m'+(b||d)+' ')
+   .replace(/(?:비\s*오는\s*날\s*(?:가기\s*좋은\s*곳)?|rainy day|雨ノ日|dia de lluvia)/g,' indooronly ')
+   .replace(/(강남|마포|종로|송파|강북|중구|용산|성동|강서|영등포)(?:구)?에서/g,' $1 ')
+   .replace(/전\s+시(?=\s|$)/g,'전시').replace(/공\s+연(?=\s|$)/g,'공연')
+   .replace(/(\d)[,.](?=\d{3}(?:\D|$))/g,'$1')
+   .replace(/(\d+\s*만\s*\d천|\d천)\s*원\s*이하/g,(_,value)=>' cap'+won(value)+' ')
+   .replace(/(\d+)万ウォン以下/g,(_,n)=>' cap'+Number(n)*10000+' ')
    .replace(/(\d+(?:\.\d+)?)\s*(만)?\s*(?:원|ウォン)\s*(?:이하|以下)/g,(_,n,man)=>' cap'+Number(n)*(man?10000:1)+' ')
-   .replace(/(?:up to|hasta)\s*(\d+)\s*(?:krw|won|wones)/g,' cap$1 ')
+   .replace(/(?:up to|hasta)\s*(\d+)\s*(?:krw|wones|won)/g,' cap$1 ')
+   .replace(/under\s*(\d+)\s*(?:krw|won)/g,(_,n)=>' cap'+Math.max(0,Number(n)-1)+' ')
    .replace(/혼자\s*보기\s*좋은|solo friendly|一人デ|para ir solo/g,' soloonly ')
    .replace(/아이와\s*갈\s*만한(?:\s*곳)?|con peques|子供ト/g,' family ')
    .replace(/(실내|야외)\s*(?:행사|이벤트)/g,' $1 ')
@@ -107,13 +120,13 @@ export function queryEvents(events: CultureEvent[], filters: Filters, saved: Rea
   const to=[filters.until||filters.date,range.until].filter(Boolean).sort()[0];
   const tests = terms.map(word => {
     if(/^cap\d+$/.test(word))return (e:CultureEvent)=>{
-      const {amount,unknown}=prices([e]);return !unknown&&amount<=Number(word.slice(3));
+      const p=admission(e);return !!p&&!p.extra&&p.max<=Number(word.slice(3));
     };
     if(word==='outsideonly')return (e:CultureEvent)=>/야외|실외|광장/.test([e.place,e.description,e.title].join(' '));
     if(word==='soloonly')return (e:CultureEvent)=>e.category==='exhibition'||/독서|미술관|박물관/.test(e.place+' '+e.title);
     if(word==='indooronly')return (e:CultureEvent)=>/실내|옥내/.test([e.place,e.description,e.title].join(' '));
-    if(/^after([01]?\d|2[0-3])$/.test(word)){
-      const min=Number(word.slice(5))*60;
+    if(threshold(word)>=0){
+      const min=threshold(word);
       return (e:CultureEvent)=>{
         return !!matchingDay(e,from||today,to,min);
       };
@@ -160,7 +173,6 @@ export function visitWindow(f:Filters,today:string){
  const until=[f.until||f.date,range.until].filter(Boolean).sort()[0];
  return {from,until};
 }
-export function visitDay(e:CultureEvent,f:Filters,today:string){
- const {from,until}=visitWindow(f,today);
- const min=afterMinute(f.query);return min?matchingDay(e,from,until,min):firstDay(e,from,until);
+export function visitDay(e:CultureEvent,f:Filters,today:string,{from,until}=visitWindow(f,today),min=afterMinute(f.query)){
+ return min?matchingDay(e,from,until,min):firstDay(e,from,until);
 }
