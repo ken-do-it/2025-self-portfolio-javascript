@@ -1,11 +1,11 @@
 import {dateKey,type CultureEvent} from './events.ts';
 import {read} from './preferences.ts';
 import {parseVisits} from './visits.ts';
-export type Entry=Pick<CultureEvent,'title'|'category'|'district'>&{uid?:string;revision?:string;id:string;date:string;stars:number;note:string;folder:string};
+export type Entry=Pick<CultureEvent,'title'|'category'|'district'>&{spent?:number;uid?:string;revision?:string;id:string;date:string;stars:number;note:string;folder:string};
 export function entries(raw:unknown):Entry[]{
  if(!Array.isArray(raw))return [];
  return raw.slice(0,500).filter(row=>row&&typeof row.id==='string'&&/^[a-f0-9]{16}$/.test(row.id)&&
-   (row.revision===undefined||typeof row.revision==='string'&&/^[a-f0-9-]{1,64}$/.test(row.revision))&&(row.uid===undefined||typeof row.uid==='string'&&/^[a-f0-9-]{1,64}$/.test(row.uid))&&[row.title,row.district,row.date,row.note,row.folder].every(s=>typeof s==='string'&&s.length<=4000)&&
+   (row.spent===undefined||Number.isSafeInteger(row.spent)&&row.spent>=0&&row.spent<=99999999)&&(row.revision===undefined||typeof row.revision==='string'&&/^[a-f0-9-]{1,64}$/.test(row.revision))&&(row.uid===undefined||typeof row.uid==='string'&&/^[a-f0-9-]{1,64}$/.test(row.uid))&&[row.title,row.district,row.date,row.note,row.folder].every(s=>typeof s==='string'&&s.length<=4000)&&
    ['performance','exhibition','festival'].includes(row.category)&&Number.isInteger(row.stars)&&row.stars>=0&&row.stars<=5&&
    (!row.date||dateKey(row.date)===row.date)).map(row=>({...row,uid:row.uid||row.id+'-'+row.date}));
 }
@@ -19,6 +19,7 @@ export function parseBackup(raw:unknown){
    if(k==='journal'||k==='visits'){
      const parsed=k==='journal'?entries(v):parseVisits(v);
      if(!Array.isArray(v)||parsed.length!==v.length)throw Error();
+     if(k==='journal'&&new Set(entries(v).map(row=>row.uid)).size!==v.length)throw Error();
      if(k==='visits'&&v.some(row=>row.note!==undefined&&(typeof row.note!=='string'||row.note.length>160)||row.duration!==undefined&&(!Number.isInteger(row.duration)||row.duration<5||row.duration>720)))throw Error();
    }else if(k==='topic'){if(!Number.isInteger(v))throw Error();}
    else if(k==='locale'){if(!['en','ko','es','ja'].includes(String(v))||typeof v!=='string')throw Error();}
@@ -31,7 +32,16 @@ export function parseBackup(raw:unknown){
 export function backup(){
  return Object.fromEntries(keys.map(k=>[k,read('hiken:'+k)]));
 }
-export function restore(data:Record<string,unknown>){
+export function drafts(){
+ return Object.keys(localStorage).filter(k=>k.startsWith('hiken:draft:')).flatMap(k=>entries([read(k)]));
+}
+export function parseDrafts(raw:unknown){
+ if(raw===undefined)return [];
+ const result=entries(raw);
+ if(!Array.isArray(raw)||raw.length!==result.length)throw Error();
+ return result;
+}
+export function restore(data:Record<string,unknown>,incoming:Entry[]=[]){
  const before=backup();
  function apply(values:Record<string,unknown>){
    for(const k of keys){
@@ -40,7 +50,16 @@ export function restore(data:Record<string,unknown>){
      else localStorage.setItem(name,JSON.stringify(values[k]));
    }
  }
- try{apply(data);}catch{apply(before);throw Error();}
+ const added:string[]=[];
+ try{
+   const known=new Set(drafts().map(r=>JSON.stringify(r)));
+   for(const draft of incoming){
+     if(known.has(JSON.stringify(draft)))continue;
+     const name='hiken:draft:'+crypto.randomUUID();
+     localStorage.setItem(name,JSON.stringify(draft));added.push(name);
+   }
+   apply(data);
+ }catch{for(const name of added)localStorage.removeItem(name);apply(before);throw Error();}
 }
 
 export function mergeRecords(before:Record<string,unknown>,incoming:Record<string,unknown>){

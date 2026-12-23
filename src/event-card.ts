@@ -13,6 +13,9 @@ import { formatEventDate } from './format.ts';
 export function eventCard(e: CultureEvent, locale: Locale, translations: TranslationMap, saved: Set<string>,
   bookmark: (e: CultureEvent, b: HTMLButtonElement) => void, showDetail: (e: CultureEvent) => void,selected=seoulToday(),visited=false,after=0) {
   const t = () => messages[locale], formatted = (key:string) => formatEventDate(key, locale);
+  const shortDate=(value:string)=>formatEventDate(value,locale,{month:'short',day:'numeric'});
+  const sameYear=e.start.slice(0,4)===e.end.slice(0,4)&&e.start.slice(0,4)===seoulToday().slice(0,4);
+  const printDate=sameYear?shortDate:formatted;
   const fields = translations.get(e.id), display = displayEvent(e, fields);
   const article = el('article', `event-card ${e.category}`); const poster = el('div', 'poster');
   const art = el('div', 'poster-art'); art.setAttribute('aria-hidden', 'true'); art.append(el('span', '', 'SEOUL'), el('strong', '', e.category === 'exhibition' ? '展' : e.category === 'performance' ? '音' : '遊'), el('span', '', 'CULTURE & EVERYDAY')); poster.append(art);
@@ -24,7 +27,7 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   else if(e.fee) badges.append(el('span','badge paid',{ko:'유료',en:'Paid',ja:'有料',es:'De pago'}[locale]));
   const title = el('h3', '', display.title); title.lang = fields?.title !== undefined ? locale : 'ko'; const venue = el('p', 'venue', display.place); venue.lang = fields?.place !== undefined ? locale : 'ko';
   if (locale !== 'ko' && fields?.title === undefined) badges.append(el('span', 'translation-pending', translationCopy[locale].pending));
-  body.append(badges, title, el('p', 'dates', e.start === e.end ? formatted(e.start) : `${formatted(e.start)} — ${formatted(e.end)}`), venue, button(`${t().detail} ↗`, () => showDetail(e), 'detail-link'));
+  body.append(badges, title, el('p', 'dates', e.start === e.end ? printDate(e.start) : `${printDate(e.start)} — ${printDate(e.end)}`), venue, button(`${t().detail} ↗`, () => showDetail(e), 'detail-link'));
   const days = Math.round((Date.parse(e.end) - Date.parse(seoulToday())) / 86400000);
   const state = days < 0 ? {ko:'종료',en:'Ended',ja:'終了',es:'Finalizado'}[locale]
     : days === 0 ? {ko:'오늘 종료',en:'Ends today',ja:'本日終了',es:'Último día'}[locale]
@@ -38,6 +41,7 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   }
   if(h.booking)badges.append(el('span','badge',labels.book));
   if(h.holiday)badges.append(el('span','badge',labels.holiday));
+  if(state&&badges.querySelector('.time-status')?.textContent===state)badges.querySelector('.time-status')?.remove();
   if (state) badges.append(el('span','badge end-badge',state));
   if (e.district) venue.before(el('p','district-name', districtName(e.district,locale)));
   article.addEventListener('click', ev => {
@@ -50,11 +54,21 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   const visit=selected&&suggest(e,selected,[],undefined,undefined,after);
   if(visit){
     const label={ko:'방문 계획',en:'Plan visit',ja:'訪問予定',es:'Planificar'}[locale];
-    venue.after(button(label+' · '+visit.date.slice(5)+' '+visit.time,()=>{
+    const planButton=button(label+' · '+visit.date.slice(5)+' '+visit.time,()=>{
       showDetail(e);
       const picker=document.querySelector<HTMLInputElement>('dialog[open] .visit-picker input');
       picker?.focus();picker?.scrollIntoView({block:'center'});
-    },'card-plan'));
+    },'card-plan');
+    planButton.addEventListener('refresh-time',()=>{
+      const next=suggest(e,selected,[],undefined,undefined,after);
+      if(!next)planButton.remove();
+      else planButton.textContent=label+' · '+next.date.slice(5)+' '+next.time;
+    });
+    venue.after(planButton);
   }
+  const actions=el('div','card-controls');
+  actions.append(body.querySelector('.detail-link')!);
+  const plan=body.querySelector('.card-plan');if(plan)actions.append(plan);
+  body.append(actions);
   article.append(poster, body); return article;
 }

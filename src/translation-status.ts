@@ -19,6 +19,10 @@ export function translationStatusPanel(locale: Locale) {
   const date = (value: string) => new Intl.DateTimeFormat(locale, { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Seoul' }).format(new Date(value)) + ' KST';
   function show(data: Status) {
     body.replaceChildren(el('p', '', c.intro), el('p', '', `${c.next}: ${date(data.nextScheduledAt)}`));
+    const [last,fail,retry,limit]=({ko:['최근 실행','실패','재시도 대기 중인 항목','할당량 도달'],en:['Last run','Failed','Fields awaiting retry','Quota reached'],ja:['前回実行','失敗','再試行待ちの項目','上限到達'],es:['Última ejecución','Fallos','Campos en reintento','Límite alcanzado']} as const)[locale];
+    const run=data.lastRun;
+    if(run)body.append(el('p','',[last,date(run.finished_at),c.done+' '+run.completed,fail+' '+run.failed,run.limited?limit:''].filter(Boolean).join(' · ')));
+    if(data.retrying!==undefined)body.append(el('p','',retry+' · '+data.retrying));
     if (data.stale) body.append(el('p', 'notice', c.stale));
     const grid = el('div', 'translation-status-grid');
     for (const row of data.languages) {

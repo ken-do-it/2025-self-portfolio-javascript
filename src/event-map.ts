@@ -22,7 +22,7 @@ let locatedAt=0,expiry=0;
 let nearbyPosition:GeolocationCoordinates|undefined,nearbyRadius=0;
 const zoomMemory=new Map<string,{level:number;x:number;y:number}>();
 export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Locale,translations:TranslationMap,initial:string,open:(e:CultureEvent)=>void,
-  select:(key:string)=>void,saved:Set<string>,bookmark:(e:CultureEvent,b:HTMLButtonElement)=>void) {
+  select:(key:string)=>void,saved:Set<string>,bookmark:(e:CultureEvent,b:HTMLButtonElement)=>void,planFrom:(area:string)=>void) {
   const c=discovery[locale], root=el('section','event-map');
   const board=el('div','map-board'), panel=el('div','map-list');
   const map=svg('svg',{viewBox:'0 0 700 620',role:'group','aria-label':c.map});
@@ -60,11 +60,16 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   const remember=()=>zoomMemory.set(initial,{level,x:frame.scrollLeft,y:frame.scrollTop});
   frame.onscroll=remember;
   const scale=el('span','','1×');
-  zoom.append(button('−',()=>resize(-1)),scale,button('+',()=>resize(1)));
+  zoom.append(button('−',()=>resize(-1)),scale,button('+',()=>resize(1),'zoom-in'));
   const readout=el('span','area-name');
   readout.setAttribute('role','status');zoom.prepend(readout);
   const zoomText={ko:['축소','확대'],en:['Zoom out','Zoom in'],ja:['縮小','拡大'],es:['Alejar','Acercar']}[locale];
   zoom.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-label',zoomText[i]!));
+  const reset=button('1:1',()=>resize(-3),'zoom-reset');
+  reset.setAttribute('aria-label',messages[locale].reset);
+  zoom.append(reset);
+  const summary=el('div','area-summary');
+  board.append(summary);
   board.append(info,zoom,frame,keys,credit);
   let origin=nearbyPosition && Date.now()-locatedAt<600000?nearbyPosition:undefined;
   function scheduleExpiry(){
@@ -157,6 +162,12 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
     function rows(list:CultureEvent[]) {
       panel.replaceChildren();panel.hidden=false;syncFold();
       const count=document.querySelector('.result-count');
+      summary.replaceChildren();
+      const areaTitle=area?districtName(area,locale):messages[locale].all;
+      summary.append(el('strong','',areaTitle+' · '+list.length+' / '+messages[locale].free+' '+list.filter(e=>e.free).length+' / '+messages[locale].paid+' '+list.filter(e=>!e.free&&e.fee).length));
+      const sections=(['festival','exhibition','performance'] as const).map(k=>({k,n:list.filter(e=>e.category===k).length})).filter(g=>g.n).sort((a,b)=>b.n-a.n);
+      if(sections.length)summary.append(el('small','',sections.map(g=>messages[locale][g.k]+' '+g.n).join(' · ')));
+      if(area)summary.append(button({ko:'이 지역에서 코스 만들기',en:'Plan from here',ja:'ここからコースを作成',es:'Crear ruta desde aquí'}[locale],()=>planFrom(area),'plan-from'));
       if(count)count.textContent=list.length.toLocaleString(locale)+' '+messages[locale].count;
       panel.setAttribute('aria-label',messages[locale].results+' · '+list.length);
       map.querySelectorAll('[aria-pressed]').forEach(g=>g.removeAttribute('aria-pressed'));
@@ -183,7 +194,11 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
         const title=el('strong','',displayEvent(e,translations.get(e.id)).title);
         title.lang=translations.get(e.id)?.title ? locale : 'ko';
         row.append(el('small','',[districtName(e.district,locale),displayEvent(e,translations.get(e.id)).place,[...new Set([e.start,e.end])].map(d=>formatEventDate(d,locale)).join(' – '),point(e)?'':c.noPin].filter(Boolean).join(' · ')),title);
-        if(origin && Number.isFinite(distance(origin,e)))row.prepend(el('strong','distance',distance(origin,e).toLocaleString(locale,{maximumFractionDigits:2})+' km'));
+        if(origin&&Number.isFinite(distance(origin,e))){
+          const km=distance(origin,e);
+          const label={ko:'직선거리 기준 도보 약',en:'Direct distance, walk ≈',ja:'直線距離換算 徒歩約',es:'En línea recta, a pie ≈'}[locale];
+          row.prepend(el('strong','distance',km.toLocaleString(locale,{maximumFractionDigits:2})+' km · '+label+' '+Math.max(1,Math.ceil(km*15))+' min'));
+        }
         const src=safeUrl(e.image,true);
         if(src){
           const thumbnail=el('img','map-thumb');thumbnail.alt='';thumbnail.loading='lazy';thumbnail.referrerPolicy='no-referrer';
@@ -198,6 +213,11 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
         route.href=mapLinks(e).google;route.target='_blank';route.rel='noopener noreferrer';
         const group=venues.get(e.district+'|'+(e.place.trim()||e.id))!;
         if(group.length>1&&group[0]===e)panel.append(el('strong','venue-group',displayEvent(e,translations.get(e.id)).place+' · '+group.length));
+        row.onfocus=row.onpointerenter=()=>{
+          const pin=dots.findIndex(p=>p.events.includes(e));
+          map.querySelectorAll('g[role=button]').forEach((g,i)=>g.classList.toggle('venue-focus',i===pin));
+        };
+        row.onblur=row.onpointerleave=()=>map.querySelector('.venue-focus')?.classList.remove('venue-focus');
         card.append(row,fav,route);panel.append(card);
       }
       offset+=20;

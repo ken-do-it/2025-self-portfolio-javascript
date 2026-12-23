@@ -43,7 +43,7 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         assert.notEqual(await first('.pick strong').textContent(),name);
         await click('.shelf>button:last-child');
         await click('.pick');await visible('dialog[open]');
-        await visible('.plan-detail');await fit();await click('.save-detail');await visible('.save-detail[aria-pressed=true]');
+        await visible('.visit-picker');assert.equal(await p.locator('.visit-picker select:not([hidden]):not(:has(option))').count(),0);await fit();await click('.save-detail');await visible('.save-detail[aria-pressed=true]');
         await p.goBack({waitUntil:'commit'});await first('.detail-dialog').waitFor({state:'detached'});
         await click('.shelf-tabs button:last-child');await visible('.pick');
         await click('.clear-recent');assert.equal(await p.locator('.pick').count(),0);
@@ -94,8 +94,8 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         await click('.reset');await click('.formats button:first-child');await fit();await click('.formats button:last-child');await click(width<=700?'.dock button:nth-child(3)':'.view-toggle button:last-child');
         await visible('.map-board g');await fit();
         assert.ok(await p.locator('.venue-card').count()<=20);
-        await click('.zoom button:last-child');await visible('.map-frame.large');
-        await click('.zoom button:first-of-type');
+        await click('.zoom-in');await visible('.map-frame.large');
+        await click('.zoom button:first-of-type');await visible('.map-frame.normal');await click('.zoom-in');await click('.zoom-reset');await visible('.map-frame.normal');
         assert.ok(await p.locator('.map-board g circle:first-of-type').evaluateAll(nodes=>{
           const rs=nodes.map(n=>n.getBoundingClientRect());
           return rs.every((a,i)=>rs.slice(i+1).every(b=>Math.hypot(a.x+a.width/2-b.x-b.width/2,a.y+a.height/2-b.y-b.height/2)>=(a.width+b.width)/2));
@@ -117,7 +117,7 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         await p.setViewportSize({width:Math.max(700,width),height:390});await fit();
         await fit();assert.deepEqual(errors,[]);
         console.log('PASS',engine.name(),width,lang,y,expected,district,total);
-      }catch(e){console.error('FAIL',engine.name(),width,lang,p.url(),errors,e.message.slice(0,400),e.stack.split('mobile.mjs:').at(-1).slice(0,10));process.exitCode=1;}
+      }catch(e){console.error('FAIL',engine.name(),width,lang,p.url(),errors,e.message.slice(0,900),e.stack.split('mobile.mjs:').at(-1).slice(0,10));process.exitCode=1;}
       finally{await p.context().close();}
     }));
   }finally{await browser.close();}

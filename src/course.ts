@@ -15,7 +15,7 @@ import {read} from './preferences.ts';
 import {distance} from './distance.ts';
 import {fits} from './visits.ts';
 import {clock} from './hours.ts';
-import {alternatives,onlineOnly} from './planner.ts';
+import {alternatives,onlineOnly,venueKey} from './planner.ts';
 export {alternatives,plan} from './planner.ts';
 const labels={
  ko:['문화 코스 만들기','전체','가족','혼자','데이트','전통문화','번역 완료','실내 명시','코스 제안','일정에 추가','시간','조건에 맞는 시간 정보가 부족합니다.'],
@@ -23,10 +23,10 @@ const labels={
  ja:['コース作成','すべて','家族','ひとり','デート','伝統','翻訳済み','屋内','コース提案','旅程に追加','時間','該当する時間枠がありません。'],
  es:['Crear ruta','Todos','Familia','En solitario','En pareja','Tradición','Traducidos','Interior','Sugerir ruta','Añadir al itinerario','horas','Sin horarios compatibles.']
 } as const;
-export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,existing:Visit[],accept:(rows:Visit[])=>void,saved=new Set<string>()){
+export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,existing:Visit[],accept:(rows:Visit[])=>void,saved=new Set<string>(),origin='',from=seoulToday()){
  const c=labels[lang],box=el('details','course'),form=el('div','choices'),out=el('div','course-out');
  const day=el('input'),time=el('input'),area=el('select'),topic=el('select'),budget=el('select');
- day.type='date';day.min=day.value=seoulToday();time.type='time';time.value='10:00';
+ day.type='date';day.min=seoulToday();day.value=from<day.min?day.min:from;time.type='time';time.value='10:00';
  function option(s:HTMLSelectElement,value:string,name:string){const o=el('option','',name);o.value=value;s.append(o);}
  const [stay,gap,only,advice]={
    ko:['관람(분)','이동·휴식(분)','저장한 행사만','이동·휴식은 예상 시간입니다. 예약 및 휴관 여부를 확인하세요.'],
@@ -42,6 +42,7 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
  const departure={ko:'출발 지역',en:'Starting district',ja:'出発エリア',es:'Zona de salida'}[lang];
  option(area,'',departure);
  for(const k of districts.keys())option(area,k,districtName(k,lang));
+ area.value=origin;
  for(let i=1;i<=7;i++)if(i!==6||lang!=='ko')option(topic,String(i-1),c[i]!);
  option(topic,'7',messages[lang].free);
  for(const n of [2,3,5,8])option(budget,String(n),n+' '+c[10]);
@@ -70,6 +71,12 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
   es:['Cerca','Gratis primero','Variedad','Sin prisa','Favoritos','Excluir visitados','Cambiar','Traslado y espera']} as const)[lang];
  const style=el('select','route-style'),excludePast=el('input'),toggle=el('label');
  for(const [i,label] of [near,cheap,mix,slow,mine].entries())option(style,['near','free','mix','slow','saved'][i]!,label);
+ const [taste,fresh,places,genres,fallback]=({
+ ko:['취향 맞춤','새로운 발견','장소','장르','저장된 행사가 없어 가까운 곳을 제안합니다.'],
+ en:['For you','New to you','Venues','Genres','No saved events. Showing nearby ideas.'],
+ ja:['好みに合わせる','新しい発見','会場','ジャンル','保存がないため近い場所を表示します。'],
+ es:['Para ti','Descubrir','Lugares','Géneros','Sin favoritos. Se muestran opciones cercanas.']} as const)[lang];
+ option(style,'taste',taste);option(style,'new',fresh);
  style.setAttribute('aria-label',c[0]);excludePast.type='checkbox';toggle.append(excludePast,exclude);
  style.onchange=excludePast.onchange=()=>out.replaceChildren();
  form.append(style,toggle);
@@ -77,20 +84,26 @@ export function course(events:CultureEvent[],lang:Locale,tr:TranslationMap,exist
    out.replaceChildren();
    if(!day.value||!day.validity.valid||!time.value)return;
    const id=Number(topic.value),start=Math.max(minutes(time.value),day.value===seoulToday()?Math.ceil(seoulMinute()/15)*15:0);
-   const visited=new Set(entries(read('hiken:journal')).filter(r=>r.date).map(r=>r.id));
+   const journal=entries(read('hiken:journal'));
+   const visited=new Set(journal.filter(r=>r.date).map(r=>r.id));
    const candidates=events.filter(e=>(!excludePast.checked||!visited.has(slug(e)))&&(!onlySaved.checked||saved.has(e.id))&&(!skip.checked||!hoursOn(e,day.value).booking)&&
      (id===7?e.free:id===6?/실내/.test(e.description||''):matchesTopic(e,id,tr)));
-   const plans=alternatives(candidates,day.value,start,Number(budget.value)*60,existing,Number(duration.value),Math.max(Number(buffer.value),style.value==='slow'?60:0),area.value,pause.checked,{mode:style.value,saved});
+   const mode=style.value==='saved'&&!saved.size?'near':style.value;
+   const ratings=new Map(journal.slice().reverse().filter(r=>r.stars).map(r=>[r.id,r.stars]));
+   if(style.value!==mode)out.append(el('p','muted',fallback));
+   const plans=alternatives(candidates,day.value,start,Number(budget.value)*60,existing,Number(duration.value),Math.max(Number(buffer.value),style.value==='slow'?60:0),area.value,pause.checked,{mode,saved,ratings,visited});
    if(!plans.length){out.textContent=c[11];return;}
    for(const [i,{rows}] of plans.entries()){
      const panel=el('section','course-card');
      function paint(){
      panel.replaceChildren();
      const stops=rows.filter(v=>v.id!==pauseID);
+     const chosen=stops.map(v=>index.get(v.id)!);
+     panel.append(el('small','route-reason',[places+' '+new Set(chosen.map(venueKey)).size,genres+' '+new Set(chosen.map(e=>e.category)).size,messages[lang].free+' '+chosen.filter(e=>e.free).length,messages[lang].saved+' '+chosen.filter(e=>saved.has(e.id)).length].join(' · ')));
      const km=stops.slice(1).reduce((sum,v,k)=>sum+distance(index.get(stops[k]!.id)!,index.get(v.id)!),0);
      const first=rows[0]!,last=rows.at(-1)!,end=minutes(last.time)+last.duration!;
      const waiting=end-minutes(first.time)-rows.reduce((sum,v)=>sum+v.duration!,0);
-     panel.append(el('strong','',style.selectedOptions[0]!.text+' · '+first.time+'–'+clock(end)+' · '+(end-minutes(first.time))+' min'));
+     panel.append(el('strong','',(mode===style.value?style.selectedOptions[0]!.text:near)+' · '+first.time+'–'+clock(end)+' · '+(end-minutes(first.time))+' min'));
      panel.append(el('p','',travel+' '+waiting+' min · '+rest+' '+(rows.length-stops.length)*45+' min'));
      panel.append(el('h3','',String.fromCharCode(65+i)+' · '+km.toFixed(1)+' km'));
      for(const v of rows){

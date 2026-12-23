@@ -1,3 +1,4 @@
+import {read,write} from './preferences.ts';
 import {seoulToday} from './events.ts';
 import type { CultureEvent } from './events.ts';
 import {hours,hourLabels} from './hours.ts';
@@ -32,7 +33,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
       large.setAttribute('aria-label',img.alt);large.append(button(t().close,()=>large.close()),poster);
       large.onclose=()=>large.remove();dialog.append(large);large.showModal();
     },'enlarge');
-    zoom.setAttribute('aria-label',zoom.textContent!);zoom.replaceChildren(img);img.onerror=()=>{zoom.replaceWith(el('div','missing-art',t()[e.category]));};dialog.append(zoom); img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove());  }
+    zoom.setAttribute('aria-label',zoom.textContent!);zoom.replaceChildren(img);zoom.classList.add('art-zoom');img.onload=()=>img.classList.add('ready');img.onerror=()=>{zoom.replaceWith(el('div','missing-art',t()[e.category]));};dialog.append(zoom); img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove());  }
   const heading = el('h2', '', e.title); heading.id = 'detail-title'; heading.lang = 'ko';
   dialog.append(el('span', 'badge', t()[e.category]));
   if(e.free)dialog.append(el('span','badge free',t().free));
@@ -110,6 +111,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
     if(selected){
       shareUrl.searchParams.set('date',selected.date);
       shareUrl.searchParams.set('time',selected.time);
+      shareUrl.searchParams.set('duration',String(selected.duration||60));
     }
     link=shareUrl.href;copyButton.textContent=copy;
     if(file.href)URL.revokeObjectURL(file.href);
@@ -127,7 +129,8 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   if(hours(e).holiday)dialog.append(el('p','visit-note',{ko:'공휴일 운영 여부 확인',en:'Check holiday hours',ja:'祝日の営業を確認',es:'Consulta el horario festivo'}[locale]));
   const map = el('section', 'map-panel'); map.append(el('h3', '', x().map), el('p', 'muted', x().mapHint));
   const mapActions = el('div', 'map-actions');
-  for (const [key, url] of Object.entries(mapLinks(e))) { const a = el('a', 'map-link', `${x()[key as 'naver' | 'kakao' | 'google']} ↗`); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; mapActions.append(a); }
+  for (const [key, url] of Object.entries(mapLinks(e))) { const a = el('a', 'map-link', `${x()[key as 'naver' | 'kakao' | 'google']} ↗`); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.addEventListener('click',()=>write('hiken:mapProvider',key));
+    if(read('hiken:mapProvider')===key){a.textContent='★ '+a.textContent;mapActions.prepend(a);}else mapActions.append(a); }
   map.append(mapActions); dialog.append(map, el('p', 'muted', translationCopy[locale].note));
   if(nearby.length){
     const more=el('section','related'); more.append(el('h3','',related));
@@ -142,7 +145,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   const [info,visit]=({ko:['정보','방문'],en:['Info','Visit'],ja:['情報','訪問'],es:['Datos','Visita']} as const)[locale];
   for(const [name,target] of [[info,'dl'],[visit,'.visit-picker'],[x().map,'.map-panel'],[related,'.related']] as const){
     if(target==='.related'&&!nearby.length||target==='.visit-picker'&&e.end<seoulToday())continue;
-    jump.append(button(name,()=>{
+    jump.append(button(locale==='es'?(target==='.map-panel'?'Mapa':target==='.related'?'Zona':name):name,()=>{
       const section=dialog.querySelector<HTMLElement>(target);
       if(section){section.tabIndex=-1;section.focus();section.scrollIntoView({block:'center'});}
     }));

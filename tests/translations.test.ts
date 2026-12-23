@@ -91,12 +91,16 @@ test('PostgreSQL migration enforces permissions, title priority, leases, content
     await db.exec(await readFile(new URL('../supabase/migrations/20261109130641_parallel_translation_reuse.sql', import.meta.url), 'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261223053948_protect_event_sync.sql', import.meta.url), 'utf8'));
     await db.exec(await readFile(new URL('../supabase/migrations/20261223054123_scoped_translation_reads.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../supabase/migrations/20261223093211_translation_progress.sql', import.meta.url), 'utf8'));
     await db.exec('set role anon');
+    await assert.rejects(db.query('select public.hiken_record_run(1,0,false)'), /permission denied/);
     await assert.rejects(db.query('select public.hiken_claim()'), /permission denied/);
     await assert.rejects(db.query('select * from hiken_private.events'), /permission denied/);
     await db.exec('reset role; set role authenticated');
     await assert.rejects(db.query("select public.hiken_read('en')"), /permission denied/);
     await db.exec('reset role; set role service_role');
+    await db.query('select public.hiken_record_run(2,1,false)');
+    assert.equal((await db.query<{failed:string}>("select public.hiken_coverage()#>>'{lastRun,failed}' failed")).rows[0]?.failed,'1');
     const sync = async (p = payload) => {
       const a = syncArguments(p);
       return db.query('select public.hiken_sync($1::jsonb,$2::jsonb,$3::timestamptz,$4)', [JSON.stringify(a.p_events), JSON.stringify(a.p_jobs), a.p_updated, a.p_partial]);

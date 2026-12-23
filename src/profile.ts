@@ -15,7 +15,7 @@ const copy={
  ja:['文化日記','訪問日','評価','ひとこと感想','フォルダ','記録を保存','記録を削除','訪問済み','次の予定','3日以内に終了','全件バックアップ（個人メモを含む）','復元','このブラウザの記録と設定を置き換えますか？','ファイルや空き容量をご確認ください。','このブラウザだけに保存されます。','イベントを選択'],
  es:['Mi diario cultural','Fecha de visita','Puntuación','Reseña personal','Carpeta','Guardar ficha','Borrar ficha','Visitados','Próxima visita','Terminan en 3 días','Copia completa con notas privadas','Restaurar copia','¿Reemplazar los datos y ajustes de este navegador?','Revisa el archivo o el espacio disponible.','Solo en este navegador.','Elegir evento']
 } as const;
-import {entries,parseBackup,mergeRecords,backup,restore,type Entry} from './journal.ts';
+import {drafts,parseDrafts,entries,parseBackup,mergeRecords,backup,restore,type Entry} from './journal.ts';
 export {entries,parseBackup} from './journal.ts';
 export const conflictText={ko:'다른 탭에서 변경됐습니다. 새로고침해 주세요.',en:'Changed in another tab. Reload first.',ja:'別タブで変更されました。再読み込みしてください。',es:'Cambios en otra pestaña. Vuelve a cargar.'};
 export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:TranslationMap,open:(e:CultureEvent)=>void){
@@ -34,7 +34,12 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
  let deleted:Entry|undefined;
  let term='',facet='';
  const [rename,annual,search,settings]=({ko:['폴더 이름 변경','연간 요약','기록 검색','백업 및 복원'],en:['Rename folder','Year in review','Search entries','Backup and restore'],ja:['フォルダ名を変更','年間まとめ','記録を検索','バックアップと復元'],es:['Renombrar carpeta','Resumen anual','Buscar entradas','Copia y restauración']} as const)[lang];
- function draw(selected='',uid='',resume=''){
+ const [cost,include,intro,warning]=({
+ ko:['실제 지출','초안도 포함','행사를 저장하면 여기에 감상을 남길 수 있어요.','브라우저 데이터를 지우면 기록도 삭제됩니다.'],
+ en:['Spent','Include drafts','Save an event to start your diary.','Clearing browser data erases your diary.'],
+ ja:['支出','下書きを含む','イベントを保存すると感想を書けます。','ブラウザのデータを消去すると記録も消えます。'],
+ es:['Gasto','Incluir borradores','Guarda un evento para empezar tu diario.','Al borrar los datos del navegador se pierde el diario.']} as const)[lang];
+ function draw(selected='',uid='',resume='',visitDate=''){
    const snapshot=JSON.stringify(read('hiken:journal'));
    function store(rows:Entry[]){
      if(snapshot!==JSON.stringify(read('hiken:journal'))){alert(conflictText[lang]);return false;}
@@ -49,13 +54,14 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    body.replaceChildren(el('p','muted',local),el('strong','',messages[lang].saved+' '+saved.size+' · '+total+' '+past.length));
    if(future)body.append(el('p','',next+' · '+future.date+' '+future.time+' '+title(index.get(future.id)!)));
    for(const e of choices.filter(e=>saved.has(e.id)&&e.end>=today&&e.end<=addDays(today,3)).slice(0,3))body.append(button(ending+' · '+title(e),()=>open(e)));
+   if(!choices.length&&!records.length)body.append(el('p','journal-intro',intro));
    const calendar=el('input');calendar.type='month';calendar.value=month.length===7?month:"";calendar.setAttribute('aria-label',visited);
-   calendar.onchange=()=>{month=calendar.value;draw();};body.append(calendar);
+   calendar.onchange=()=>{month=calendar.value;draw();};if(past.length)body.append(calendar);
    const year=month.slice(0,4)||today.slice(0,4);
    const annualRows=past.filter(r=>r.date.startsWith(year));
    const yearly=button(annual+' '+year+' ↓ PNG',()=>saveImage(annual+' '+year,[total+' '+annualRows.length,...(['festival','performance','exhibition'] as const).map(k=>messages[lang][k]+' · '+annualRows.filter(r=>r.category===k).length)]));
    yearly.disabled=!annualRows.length;
-   body.append(button(year+' · '+annualRows.length,()=>{month=year;facet='';draw();}),button(messages[lang].all,()=>{month=facet='';draw();}),yearly);
+   if(past.length)body.append(button(year+' · '+annualRows.length,()=>{month=year;facet='';draw();}),button(messages[lang].all,()=>{month=facet='';draw();}),yearly);
    const fields=(r:Entry)=>[messages[lang][r.category],districtName(r.district,lang)];
    const scope=records.filter(r=>r.date.startsWith(month)&&(!group||r.folder===group)&&[r.title,r.note,r.folder,...fields(r)].join(' ').toLowerCase().includes(term.toLowerCase()));
    const monthly=scope.filter(r=>r.date);
@@ -68,7 +74,7 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    }
    const selector=el('select');selector.setAttribute('aria-label',pick);selector.append(new Option(pick,''));
    for(const e of choices)selector.append(new Option(title(e),slug(e)));
-   selector.value=selected;selector.onchange=()=>draw(selector.value);body.append(selector);
+   selector.value=selected;selector.onchange=()=>draw(selector.value);if(choices.length)body.append(selector);
    if(deleted&&!records.some(r=>r.uid===deleted?.uid))body.append(button(undo,()=>{if(deleted&&store([deleted,...records])){deleted=undefined;draw();}},'undo-delete'));
    try{for(const name of Object.keys(localStorage).filter(k=>k.startsWith('hiken:draft:'))){
      const row=entries([read(name)])[0];
@@ -77,21 +83,22 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    const record=records.find(r=>r.uid===uid),e=index.get(selected);
    const temp=resume?entries([read(resume)])[0]:undefined;
    if(e||record||temp){
-     const entry=temp&&record&&temp.revision!==record.revision?{...temp,uid:crypto.randomUUID()}:temp||record||{uid:crypto.randomUUID(),id:selected,title:title(e!),category:e!.category,district:e!.district,date:'',note:'',folder:'',stars:0};
+     const entry=temp&&record&&temp.revision!==record.revision?{...temp,uid:crypto.randomUUID()}:temp||record||{uid:crypto.randomUUID(),id:selected,title:title(e!),category:e!.category,district:e!.district,date:visitDate,note:'',folder:'',stars:0};
      const form=el('form','journal-edit');
      const date=el('input');date.type='date';date.max=today;date.value=entry.date;
      if(e){date.min=e.start;date.max=e.end<today?e.end:today;date.disabled=e.start>today;}
      const stars=el('select');stars.append(new Option('—','0'));
      for(let n=1;n<=5;n++)stars.append(new Option('★'.repeat(n),String(n)));
      stars.value=String(entry.stars);
+     const spent=el('input');spent.type='number';spent.min='0';spent.max='99999999';spent.value=entry.spent?.toString()||'';
      const note=el('input'),tag=el('input');note.maxLength=200;tag.maxLength=30;note.value=entry.note;tag.value=entry.folder;
      form.append(el('strong','',entry.title));
-     for(const [name,input] of [[visited,date],[rate,stars],[memo,note],[folder,tag]] as const){const label=el('label','',name);label.append(input);form.append(label);}
+     for(const [name,input] of [[visited,date],[rate,stars],[memo,note],[folder,tag],[cost+" (KRW)",spent]] as const){const label=el('label','',name);label.append(input);form.append(label);}
      const submit=el('button','primary',save);submit.type='submit';form.append(submit);
      const others=records.filter(r=>r.uid!==entry.uid);
      let draftKey=resume||'hiken:draft:'+crypto.randomUUID();
      let originalDraft=JSON.stringify(read(draftKey));
-     const values=()=>({...entry,date:date.value,stars:Number(stars.value),note:note.value,folder:tag.value});
+     const values=()=>({...entry,spent:spent.value?Number(spent.value):undefined,date:date.value,stars:Number(stars.value),note:note.value,folder:tag.value});
      form.oninput=()=>{
        if(JSON.stringify(read(draftKey))!==originalDraft)draftKey='hiken:draft:'+crypto.randomUUID();
        write(draftKey,values());originalDraft=JSON.stringify(values());if(storageFailed)form.setAttribute('data-error',error);};
@@ -100,7 +107,7 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
      function commit(rows:Entry[]){
        if(!store(rows))return;clear();deleted=rows.length===others.length?record:undefined;group=term=facet='';month=date.value.slice(0,7);draw();
      }
-     form.onsubmit=ev=>{ev.preventDefault();commit([{...entry,revision:crypto.randomUUID(),date:date.value,stars:Number(stars.value),note:note.value.trim(),folder:tag.value.trim()},...others]);};
+     form.onsubmit=ev=>{ev.preventDefault();commit([{...values(),revision:crypto.randomUUID(),date:date.value,stars:Number(stars.value),note:note.value.trim(),folder:tag.value.trim()},...others]);};
      if(record&&record.uid===entry.uid)form.append(button(remove,()=>{if(confirm(remove+'?'))commit(others);}));
      body.append(form);
    }
@@ -118,26 +125,45 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    searchForm.onsubmit=ev=>{ev.preventDefault();term=query.value.trim();facet='';draw();};
    if(!counts.has(facet))facet='';
    const matches=scope.filter(r=>!facet||fields(r).includes(facet));
-   body.append(searchForm,el('strong','',[month||messages[lang].all,facet,matches.length].filter(v=>v!=='').join(' · ')));
-   for(const r of matches)body.append(button([r.date,r.title,'★'.repeat(r.stars),r.note,r.folder].filter(Boolean).join(' · '),()=>draw(r.id,r.uid),'journal-entry'));
+   if(records.length)body.append(searchForm,el('strong','',[month||messages[lang].all,facet,matches.length].filter(v=>v!=='').join(' · ')));
+   if(records.length){
+     const sum=matches.reduce((s,r)=>s+(r.spent||0),0);
+     body.append(el('strong','expense',cost+' · '+sum.toLocaleString(lang)+' KRW'));
+     const days=el('div','diary-days');
+     if(month.length===7)for(const date of [...new Set(matches.map(r=>r.date))].sort()){
+       days.append(button(date.slice(-2),()=>{body.querySelector<HTMLElement>('[data-date="'+date+'"]')?.focus();}));
+     }
+     if(days.childElementCount)body.append(days);
+   }
+   for(const r of matches)body.append(button([r.date,r.title,'★'.repeat(r.stars),r.note,r.folder,r.spent!==undefined?r.spent.toLocaleString(lang)+' KRW':''].filter(Boolean).join(' · '),()=>draw(r.id,r.uid),'journal-entry'));
+   body.querySelectorAll<HTMLElement>('.journal-entry').forEach((node,i)=>node.dataset.date=matches[i]!.date);
    const tools=el('details','backup-settings');tools.append(el('summary','',settings));body.append(tools);
+   const includeDrafts=el('input');includeDrafts.type='checkbox';tools.append(el('p','muted',warning));
    const mode=el('input'),prior=el('input');mode.type=prior.type='checkbox';
-   for(const [input,label] of [[mode,merge],[prior,pre]] as const){const line=el('label');line.append(input,label);tools.append(line);}
+   for(const [input,label] of [[includeDrafts,include],[mode,merge],[prior,pre]] as const){const line=el('label');line.append(input,label);tools.append(line);}
    const file=el('input');file.type='file';file.hidden=true;file.accept='.json';
    file.onchange=async()=>{
      const item=file.files?.[0];if(!item)return;
      try{
        if(item.size>6000000)throw Error();
-       const data=parseBackup(JSON.parse(await item.text()));
+       const raw=JSON.parse(await item.text());const data=parseBackup(raw),incoming=parseDrafts(raw.drafts);
        if(confirm((mode.checked?merge:replace)+' ('+entries(data.journal).length+' / '+parseVisits(data.visits).length+')')){
-         if(prior.checked)download.click();restore(mode.checked?mergeRecords(backup(),data):data);location.replace('/?saved=1');
+         if(prior.checked)download.click();restore(mode.checked?mergeRecords(backup(),data):data,incoming);location.replace('/?saved=1');
        }
      }catch{alert(error);}
    };
    const download=button(exportText,()=>{
-     const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({version:'hiken-1',data:backup()})],{type:'application/json'}));
+     let optional:Entry[]|undefined;
+     try{if(includeDrafts.checked)optional=parseDrafts(drafts());}catch{alert(error);return;}
+     const blob=new Blob([JSON.stringify({version:'hiken-1',data:backup(),drafts:optional})],{type:'application/json'});
+     if(blob.size>6000000){alert(error);return;}
+     const a=el('a');a.href=URL.createObjectURL(blob);
      a.download='hiken-personal.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
    },'full-backup');tools.append(download,file,button(importText,()=>file.click()));
  }
- box.ontoggle=()=>{if(box.open)draw();};return box;
+ box.addEventListener('record-visit',ev=>{
+    const {id,date}=(ev as CustomEvent).detail;
+    box.open=true;draw(id,'','',date);box.scrollIntoView({block:'start'});
+ });
+ box.ontoggle=()=>{if(!box.open)body.replaceChildren();else if(!body.querySelector('.journal-edit'))draw();};return box;
 }

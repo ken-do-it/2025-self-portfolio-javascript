@@ -32,7 +32,7 @@ import type { TargetLanguage } from '../src/translations.ts';
 type Counts = ReturnType<typeof coverage> & { locale: TargetLanguage };
 export async function translationStatus() {
   const payload = await getEvents();
-  const summary = await databaseRpc('hiken_coverage').catch(() => null) as {updatedAt:string; languages:Counts[]} | null;
+  const summary = await databaseRpc('hiken_coverage').catch(() => null) as {lastRun?:{finished_at:string;completed:number;failed:number;limited:boolean};retrying?:number;updatedAt:string; languages:Counts[]} | null;
   const current = payload.events.filter(e => e.end >= seoulToday()).length;
   const order = ['en','ja','es'];
   const languages = summary && Date.parse(summary.updatedAt) === Date.parse(payload.updatedAt)
@@ -43,5 +43,5 @@ export async function translationStatus() {
     if (localized.translationStatus !== 'ready') throw new Error('STATUS_UNAVAILABLE');
     return { locale, ...coverage(payload.events, readTranslations(localized.translations)) };
   }));
-  return { languages, checkedAt: new Date().toISOString(), sourceUpdatedAt: payload.updatedAt, stale: payload.stale, nextScheduledAt: nextSchedule() };
+  return { languages, lastRun:summary?.lastRun,retrying:summary?.retrying, checkedAt: new Date().toISOString(), sourceUpdatedAt: payload.updatedAt, stale: payload.stale, nextScheduledAt: nextSchedule() };
 }

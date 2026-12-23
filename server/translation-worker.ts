@@ -50,6 +50,7 @@ export async function runTranslationWorker(deps = { rpc: databaseRpc, getEvents,
     try { await lane(); } catch (error) { stopped = true; throw error; }
   }));
   const rejected = results.find(result => result.status === 'rejected');
+  if(deps.rpc===databaseRpc)await deps.rpc('hiken_record_run',{p_completed:completed,p_failed:failed,p_limited:limited}).catch(()=>console.warn('Run summary unavailable'));
   if (rejected?.status === 'rejected') throw rejected.reason;
   return { completed, failed, limited, updatedAt: payload.updatedAt };
 }

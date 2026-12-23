@@ -1,3 +1,4 @@
+import {autocomplete} from './autocomplete.ts';
 import {hoursOn} from './hours.ts';
 import {profile,entries} from './profile.ts';
 import {collectionsPanel} from './collections.ts';
@@ -189,8 +190,15 @@ function renderResults() {
   const order = (a:CultureEvent, b:CultureEvent) => rank(a,b) || (sort === 'ending' ? a.end.localeCompare(b.end) : sort === 'newest' ? b.start.localeCompare(a.start) : a.start.localeCompare(b.start));
   let result = filterEvents(available, filters, saved, now, translations).sort(order);
   if(filters.saved){
-    host.append(profile(events,saved,locale,translations,showDetail));
-    host.append(itinerary(events,saved,locale,translations,visitWindow(filters,now)));
+    const navigation=el('nav','personal-nav');
+    const labels=({ko:['저장 행사','내 일정','문화일기'],en:['Saved','My plan','Diary'],ja:['保存','予定','日記'],es:['Favoritos','Mi plan','Diario']} as const)[locale];
+    ['.result-count','.itinerary','.profile'].forEach((selector,i)=>navigation.append(button(labels[i]!,()=>{
+      const node=host.querySelector<HTMLElement>(selector);
+      if(node instanceof HTMLDetailsElement)node.open=true;
+      node?.scrollIntoView({block:'start'});node?.setAttribute('tabindex','-1');node?.focus({preventScroll:true});
+    })));
+    host.append(navigation,profile(events,saved,locale,translations,showDetail));
+    host.append(itinerary(events,saved,locale,translations,visitWindow(filters,now),filters.district));
     const ended=result.filter(e=>e.end<now);
     const current=result.filter(e=>e.end>=now);
     const endedTab=button(discovery[locale].ended+' · '+ended.length,()=>{showEnded=true;apply();},showEnded?'active':'');
@@ -263,7 +271,11 @@ function renderResults() {
       loadingMap.replaceWith(eventMap(boundaries,allAreas,locale,translations,filters.district,showDetail,key=>{
       filters.district=key;
       page=1;syncUrl(true);render();document.querySelector('#results')?.scrollIntoView();
-    },saved,bookmark));
+    },saved,bookmark,area=>{
+      filters={...parseState('').filters,saved:true,district:area,date:filters.date,until:filters.until};
+      view='list';showEnded=false;page=1;syncUrl(true);render();
+      document.querySelector('.itinerary')?.setAttribute('data-open-course','true');
+    }));
     if(nearbyQuery(filters.query)){
       const near=host.querySelector('.locate');
       near?.classList.add('primary');
@@ -362,10 +374,11 @@ function render() {
     suggestions.replaceChildren(...options.map(v=>{const o=el('option');o.value=v;return o;}));
   }
   suggest();
+  const complete=autocomplete(input,suggestions,events,translations,locale,suggest);
   let searchFrame=0;
   input.addEventListener('input', ev => { if((ev as InputEvent).isComposing)return; filters.query = input.value;
     cancelAnimationFrame(searchFrame);
-    searchFrame=requestAnimationFrame(()=>{if(input.isConnected)apply(false);}); });
+    searchFrame=requestAnimationFrame(()=>{if(input.isConnected){complete();apply(false);}}); });
   const submit = el('button', 'primary', `${t().searchButton} ↗`); submit.type = 'submit'; search.addEventListener('submit', ev => { ev.preventDefault(); cancelAnimationFrame(searchFrame); filters.query = input.value.trim();
     if(filters.query){queries=[...new Set([filters.query,...queries])].slice(0,6);write('hiken:queries',queries);suggest();}
     if(nearbyQuery(filters.query)){
@@ -502,6 +515,18 @@ async function load() {
   }
   finally { if (version === loadVersion) { loading = false; render(); } }
 }
+window.addEventListener('storage',event=>{
+ if(event.key!=='hiken:saved'&&event.key!==null)return;
+ const ids=read('hiken:saved');
+ saved.clear();
+ if(Array.isArray(ids))for(const id of ids.slice(0,500))if(typeof id==='string')saved.add(id);
+ if(document.querySelector('dialog[open],.journal-edit,.visit :focus,.course :focus')){
+   const note=document.querySelector('#feedback');
+   if(note)note.textContent={ko:'다른 탭에서 저장 목록 변경 · 새로고침해 주세요.',en:'Saved events changed. Reload to update.',ja:'保存リストが変更されました。再読み込みしてください。',es:'Favoritos modificados. Vuelve a cargar.'}[locale];
+   return;
+ }
+ updateShelf();renderResults();
+});
 window.addEventListener('popstate',()=>{
   const id=location.pathname.split('/events/')[1];
   if(id){
@@ -545,7 +570,7 @@ function refreshTime(){
    updateShelf();
  }else if(!homeMode&&!filters.saved&&view==='list'&&!document.querySelector('#results :focus')){
    if(filters.open||/지금|open now|営業中|abierto ahora/i.test(filters.query))renderResults();
-   else document.querySelectorAll('.time-status').forEach(node=>node.dispatchEvent(new Event('refresh-time')));
+   else document.querySelectorAll('.time-status,.card-plan').forEach(node=>node.dispatchEvent(new Event('refresh-time')));
  }
  tick=next;
 }

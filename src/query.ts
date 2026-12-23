@@ -1,3 +1,4 @@
+import {prices} from './plan-export.ts';
 import {available,firstDay,status,hours,hoursOn} from './hours.ts';
 import {districts} from './districts.ts';
 import type {Filters,CultureEvent} from './events.ts';
@@ -43,6 +44,17 @@ export function matchingDay(e:CultureEvent,from:string,to:string|undefined,min:n
 }
 function words(input:string){
  return normalize(input.trim())
+   .replace(/(\d),(\d{3})/g,'$1$2')
+   .replace(/(\d+(?:\.\d+)?)\s*(만)?\s*(?:원|ウォン)\s*(?:이하|以下)/g,(_,n,man)=>' cap'+Number(n)*(man?10000:1)+' ')
+   .replace(/(?:up to|hasta)\s*(\d+)\s*(?:krw|won|wones)/g,' cap$1 ')
+   .replace(/혼자\s*보기\s*좋은|solo friendly|一人デ|para ir solo/g,' soloonly ')
+   .replace(/아이와\s*갈\s*만한(?:\s*곳)?|con peques|子供ト/g,' family ')
+   .replace(/(실내|야외)\s*(?:행사|이벤트)/g,' $1 ')
+   .replace(/야외|outdoors?|屋外|al aire libre/g,' outsideonly ')
+   .replace(/イベント|(?:^|\s)(?:행사|events?|eventos?)(?=\s|$)/g,' ')
+   .replace(/국립중앙박물관|national museum of korea|国立中央博物館|museo nacional de corea/g,'국립중앙박물관')
+   .replace(/seoul museum of art|ソウル市立美術館|museo de arte de seul/g,'서울시립미술관')
+   .replace(/경복궁역|gyeongbokgung station/g,'경복궁')
    .replace(/(?:오후\s*(1[0-2]|[1-9])시\s*이후|after\s*(1[0-2]|[1-9])\s*pm)/g,(_,ko,en)=>' after'+(Number(ko||en)%12+12)+' ')
    .replace(/(?:after\s*|despues de las\s*)([01]?\d|2[0-3])(?::00)?\b|([01]?\d|2[0-3])時以降/g,(_,a,b)=>' after'+(a||b)+' ')
    .replace(/오늘\s*저녁|tonight|今夜|esta noche/g,' today after18 ')
@@ -94,6 +106,11 @@ export function queryEvents(events: CultureEvent[], filters: Filters, saved: Rea
   const from=[filters.date,range.date].sort().at(-1)!;
   const to=[filters.until||filters.date,range.until].filter(Boolean).sort()[0];
   const tests = terms.map(word => {
+    if(/^cap\d+$/.test(word))return (e:CultureEvent)=>{
+      const {amount,unknown}=prices([e]);return !unknown&&amount<=Number(word.slice(3));
+    };
+    if(word==='outsideonly')return (e:CultureEvent)=>/야외|실외|광장/.test([e.place,e.description,e.title].join(' '));
+    if(word==='soloonly')return (e:CultureEvent)=>e.category==='exhibition'||/독서|미술관|박물관/.test(e.place+' '+e.title);
     if(word==='indooronly')return (e:CultureEvent)=>/실내|옥내/.test([e.place,e.description,e.title].join(' '));
     if(/^after([01]?\d|2[0-3])$/.test(word)){
       const min=Number(word.slice(5))*60;

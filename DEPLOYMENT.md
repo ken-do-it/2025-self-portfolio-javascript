@@ -127,3 +127,9 @@ The diary, ratings, folders and review text are local to the browser. Full JSON 
 Run npm run build and start node server/dev.ts. Run node scripts/mobile.mjs http://127.0.0.1:4173/ 390 for Chromium and WebKit, with firefox as the last argument for Firefox. Repeat against the public URL after deployment. Use isolated contexts, including for backup restore. Verify manual date and time changes in KST against the downloaded ICS and the calendar link. Check a return visit, delete and undo, radius counts and offline reload after opening the map.
 
 Personal data stays in browser storage. Finish drafts before exporting. The hiken-1 backup covers committed records and settings. Merge preserves local entries on matching IDs, and replacement keeps unsaved drafts separate. Limits are 500 records and 30 itinerary rows. No new hosted jobs or credentials are required.
+
+## Stage 15 verification
+
+Use npm run build for type checks, unit tests, the local PostgreSQL permissions test and the offline asset budget. Run scripts/mobile.mjs with a base URL and viewport width. Use a fresh context for each language. Check both zoom and reset, visit duration, the last session of a performance and a tentative entry. The diary backup may include private drafts only when explicitly selected. Imported drafts are added separately, including during replacement.
+
+The translation progress migration is backward compatible. Only the service role records completed worker runs. Records expire after 30 days on the following write. The retry count measures fields with a future retry time, not untranslated events. The first production result appears after the next run. No schedule, daily character cap or provider changes.

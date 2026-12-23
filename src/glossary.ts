@@ -41,6 +41,10 @@ const terms:Record<string,[string,string,string]>={
 export function glossary(text:string,language:TargetLanguage){
   const normalized=text.trim().replace(/\s+/g,' ').replace(/사전\s*예약/g,'사전예약');
   const i={en:0,ja:1,es:2}[language];
+  if(/^프로그램\s*별\s*상이$/.test(normalized))return ['Varies by program','プログラムにより異なります','Varía según el programa'][i];
+  if(/^홈페이지 (?:참고|참조)$/.test(normalized))return ['See official website','公式サイト参照','Consulta el sitio oficial'][i];
+  const session=normalizeTime(normalized).match(/^1회차\s*:?(\s*\d\d:\d\d)\s*\/\s*2회차\s*:?\s*(\d\d:\d\d)$/);
+  if(session)return session[1]!.trim()+' / '+session[2];
   if(language==='ja'){
     if(normalized==='[미래한강본부] 2026 한강플플 크리스마스 캔디케인')return '[未来漢江本部] 2026 ハンガン・プルプル クリスマスキャンディケーン';
     if(normalized==='[삼각산금암미술관] 빚음, 이음: 손이 지나간 자리')return '[三角山金岩美術館] 形づくる、つなぐ ― 手が触れた跡';

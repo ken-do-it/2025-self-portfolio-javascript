@@ -19,7 +19,7 @@ const copy={
  ja:['旅程','予定を追加','ソウル時間・所要時間は分単位・営業時間要確認','時間が重複','開催期間を確認','削除','共有リンク','印刷 / PDF','共有予定を追加','情報なし','訪問時刻','上限30件','保存済みのイベントから追加できます。'],
  es:['Mi itinerario','Añadir visita','Hora de Seúl · Duración en minutos · Confirma el horario','Horario solapado','Revisa las fechas','Eliminar','Compartir enlace','Imprimir / PDF','Importar visitas','Evento no disponible','Hora de visita','Máximo 30 visitas','Añade visitas desde los eventos guardados.']
 } as const;
-export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,translations:TranslationMap,windowDates={from:seoulToday(),until:undefined as string|undefined}){
+export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,translations:TranslationMap,windowDates={from:seoulToday(),until:undefined as string|undefined},origin=""){
  const box=el('section','itinerary'), index=new Map(events.map(e=>[slug(e),e]));
  const [heading,add,hint,conflict,invalid,remove,share,print,load,missing,time,limit,empty]=copy[lang];
  const pause={ko:'식사·휴식',en:'Meal or break',ja:'食事・休憩',es:'Comida o descanso'}[lang];
@@ -58,14 +58,18 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
  }
  function update(){stack.save(visits);persist();}
  function draw(){
+  const today=seoulToday();
   box.replaceChildren(el('h2','',heading+' · '+visits.length),el('p','muted',hint));
   const placeholder=el('div');
   box.append(placeholder);
   void import('./course.ts').then(({course})=>{
-    if(placeholder.isConnected)placeholder.replaceWith(course(events,lang,translations,visits,rows=>{
+    if(!placeholder.isConnected)return;
+    const panel=course(events,lang,translations,visits,rows=>{
     if(visits.length+rows.length>30){alert(limit);return;}
     visits.push(...rows);update();
-  },saved));
+  },saved,origin,windowDates.from);
+    placeholder.replaceWith(panel);
+    if(box.hasAttribute('data-open-course')){box.removeAttribute('data-open-course');panel.open=true;panel.querySelector<HTMLDetailsElement>('.fine-tune')!.open=true;panel.scrollIntoView({block:'start'});}
   }).catch(()=>placeholder.append(button(messages[lang].retry,draw)));
   if(storageFailed)box.append(el('p','notice',messages[lang].storage));
   if(shared.length){
@@ -123,12 +127,15 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
       move.setAttribute('aria-label',(dir<0?{ko:'위로',en:'Move up',ja:'上へ',es:'Subir'}:{ko:'아래로',en:'Move down',ja:'下へ',es:'Bajar'})[lang]);
       move.disabled=visits[j]?.date!==v.date;row.append(move);
     }
+    if(e&&v.date<=today)row.append(button({ko:'방문 기록',en:'Record visit',ja:'訪問を記録',es:'Anotar visita'}[lang],()=>{
+      box.parentElement?.querySelector('.profile')?.dispatchEvent(new CustomEvent('record-visit',{detail:v}));
+    },'record-visit'));
     row.append(button(remove,()=>{visits.splice(i,1);update();},'remove-visit'));
     const previous=index.get(visits[i-1]?.id||'');
     if(e && visits[i-1]?.date===v.date && previous && Number.isFinite(distance(e,previous)))row.append(el('small','',distance(e,previous).toFixed(1)+' km'));
     const entry=v.id===pauseID?{id:pauseID,title:pause,place:'',start:v.date,end:v.date,category:'festival' as const,free:true,district:'',fee:'',audience:'',url:'',image:''}:e;
     if(entry && (!e||fits(e,v))){
-      const links=calendarLinks(displayEvent(entry,translations.get(entry.id)),location.origin+(e?pathFor(e,lang)+(lang==='ko'?'?':'&')+new URLSearchParams({date:v.date,time:v.time}):'/'),v);
+      const links=calendarLinks(displayEvent(entry,translations.get(entry.id)),location.origin+(e?pathFor(e,lang)+(lang==='ko'?'?':'&')+new URLSearchParams({date:v.date,time:v.time,duration:String(v.duration||60)}):'/'),v);
       blocks.push(links.ics.split('BEGIN:VEVENT')[1]!.split('END:VEVENT')[0]!);
       const google=el('a','','Google Calendar ↗');google.href=links.google;google.target='_blank';google.rel='noopener noreferrer';
       row.append(google,button('Apple / ICS',()=>{
@@ -169,7 +176,7 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
     }catch{alert({ko:'백업 파일을 확인해 주세요.',en:'Check your backup file.',ja:'ファイルをご確認ください。',es:'Comprueba el archivo.'}[lang]);}
   };
   box.append(file,button({ko:'백업 불러오기',en:'Open backup',ja:'バックアップを開く',es:'Abrir copia'}[lang],()=>file.click()));
-  const today=seoulToday();
+
   const select=el('select');select.setAttribute('aria-label',heading);
   for(const e of events){
     if(!saved.has(e.id)||e.end<today)continue;

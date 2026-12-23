@@ -27,6 +27,7 @@ export function buildHero(hero:HTMLElement,copy:HTMLElement,explore:HTMLButtonEl
     const caption = el('div', 'feature-caption'); caption.append(el('span', 'feature-label', x().featured), featuredTitle, el('p', '', `${districtName(featured.district,locale)} · ${formatted(featured.start)}`), button(`${t().detail} ↗`, () => showDetail(featured), 'feature-button'));
     graphic.append(img, caption);
   } else { graphic.append(el('span', 'hero-lettering', '서울'), el('p', '', x().edition)); }
+  hero.dataset.season=['winter','spring','summer','autumn','winter'][Math.floor(Number(today.slice(5,7))/3)]!;
   hero.append(copy, graphic);
   const stats = el('div', 'culture-stats');
   for (const [value, text] of [[current.length, x().upcoming], [current.filter(e => e.free).length, x().freeEvents], [new Set(current.map(e => e.district).filter(Boolean)).size, x().districts]]) { const stat = el('div'); stat.append(el('strong', '', Number(value).toLocaleString(locale)), el('span', '', String(text))); stats.append(stat); }

@@ -1,3 +1,4 @@
+import {hoursOn} from './hours.ts';
 import {suggest} from './visits.ts';
 import {weekend} from './dates.ts';
 import type { CultureEvent } from './events.ts';
@@ -34,8 +35,8 @@ export function recommend(events: CultureEvent[], saved: Set<string>, recent: Cu
   }
   const free=prefersFree(interests),range=weekend(today);
   const seen = new Set(interests.map(e => e.id));
-  const pool = events.filter(e => !!suggest(e,today,[],today) && (!hidden.length || !hidden.includes(slug(e)))).map(e => ({
-    e, score: (weekends&&firstDay(e,range.date,range.until)?10:0)+(free&&e.free?4:0)+(seen.has(e.id) ? -20 : 0) + Math.min(8,(areas.get(e.district)||0)*4) + Math.min(7,(categories.get(e.category)||0)*3)
+  const pool = events.filter(e => (!!suggest(e,today,[],today)||!!firstDay(e,today)&&hoursOn(e,firstDay(e,today)).start===undefined) && (!hidden.length || !hidden.includes(slug(e)))).map(e => ({
+    e, score: (hoursOn(e,firstDay(e,today)).start===undefined?-12:0)+(weekends&&firstDay(e,range.date,range.until)?10:0)+(free&&e.free?4:0)+(seen.has(e.id) ? -20 : 0) + Math.min(8,(areas.get(e.district)||0)*4) + Math.min(7,(categories.get(e.category)||0)*3)
       + (available(e,today) ? 3 : e.start<=today?-8:0) + Number(e.free) + Number(!!e.image)
   })).sort((a,b) => b.score-a.score || a.e.end.localeCompare(b.e.end) || a.e.id.localeCompare(b.e.id));
   if(translated)pool.sort((a,b)=>Number(!!translated.get(b.e.id)?.title)-Number(!!translated.get(a.e.id)?.title));
@@ -119,7 +120,7 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
     const poster=el('span','pick-art',messages[locale][e.category]);
     if(safeUrl(e.image,true)) {
       const img=el('img'); img.alt=''; img.loading='lazy'; img.referrerPolicy='no-referrer'; img.src=e.image;
-      img.onerror=()=>img.remove(); poster.append(img);
+      img.onload=()=>img.classList.add('ready');img.onerror=()=>img.remove();poster.append(img);
     }
     const title=el('strong','',displayEvent(e,translations.get(e.id)).title);
     title.lang=translations.get(e.id)?.title ? locale : 'ko';
