@@ -1,3 +1,4 @@
+import { glossary } from '../src/glossary.ts';
 import { databaseRpc } from './database.ts';
 import { getEvents } from './events.ts';
 import { syncArguments } from './localizations.ts';
@@ -27,7 +28,7 @@ export async function runTranslationWorker(deps = { rpc: databaseRpc, getEvents,
       if (job === null) break;
       if (!validJob(job)) throw new ApiError(502, 'INVALID_TRANSLATION_JOB');
       let text: string | null = null;
-      try { text = await deps.translate(job.source_text, job.locale); }
+      try { text = glossary(job.source_text,job.locale) ?? await deps.translate(job.source_text, job.locale); }
       catch (error) { failed++; limited ||= error instanceof ApiError && error.code === 'TRANSLATION_LIMIT'; }
       const saved = await deps.rpc('hiken_finish', {
         p_event_key: job.event_key, p_locale: job.locale, p_field: job.field, p_source_hash: job.source_hash,

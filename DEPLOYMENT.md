@@ -95,3 +95,9 @@ Vercel 환경변수 설정, 브라우저 통합 검증, main 통합·푸시 및 
 - 최근 본 행사의 공개 주소 식별자를 브라우저에 최대 12개 저장한다. 최근 본 행사 탭에서 기록을 지우면 저장한 행사는 유지된다. 관심 지역과 분야는 브라우저에서만 계산한다.
 - 추천은 진행·예정 행사 중 저장·조회 이력, 일정, 무료 여부, 포스터 유무를 반영하고 분야를 섞는다. 별도 추천 API나 계정은 사용하지 않는다.
 - 지도는 geoBoundaries gbOpen KOR ADM2 (2020, geoBoundaries / citypopulation.de, CC BY 3.0) 자료에서 서울 25개 구를 추출해 투영한 SVG이다. 원본 https://www.geoboundaries.org/api/current/gbOpen/KOR/ADM2/ 및 라이선스 https://creativecommons.org/licenses/by/3.0/ 를 지도에 표기한다. 위치를 요청하지 않으며 외부 지도 타일을 호출하지 않는다. 숫자는 행사 수이며 구 선택 후 가까운 장소를 묶어 표시한다.
+
+## Stage 9 browser checks
+
+Run `npm ci`, `npx playwright install chromium webkit`, then `npm run dev`. In a second terminal run `npm run test:mobile` or `npm run test:mobile -- http://127.0.0.1:4173/ 320`. For a released version use `npm run test:mobile -- https://www.hiken.org/ 390`. Optional third argument selects chromium or webkit. WEBKIT_PATH can point to a preinstalled Playwright WebKit executable. Each run uses isolated browser storage and the current Seoul feed. WebKit emulation does not cover physical iOS devices.
+
+Saved searches (8), recent submitted queries (6), and recommendation exclusions (100) stay in browser storage. Share URLs include the search terms and filters. Saved-event IDs are never included. The map boundary file is cached on first use. Existing sync schedules and translation budgets are unchanged. New jobs can use the built-in glossary. Existing DB coverage counters reflect persisted translations and can lag the glossary displayed on screen.

@@ -7,6 +7,9 @@ const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"\s]+)"/g)].map(mat
 assert.equal(assets.length, 2, 'HTML must reference fingerprinted JS and CSS');
 assert.ok(assets.some(url => /^\/assets\/main-[\w-]+\.js$/.test(url)));
 assert.ok(assets.some(url => /^\/assets\/style-[a-f0-9]+\.css$/.test(url)));
+const chunks=(await readdir('dist/assets')).filter(n=>/^boundaries-[\w-]+\.js$/.test(n));
+assert.equal(chunks.length,1);
+assets.push('/assets/'+chunks[0]);
 for (const url of assets) {
   const content = await readFile(`dist${url}`, 'utf8');
   assert.ok(content.length > 0, `Missing asset: ${url}`);

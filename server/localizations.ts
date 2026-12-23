@@ -1,3 +1,4 @@
+import { glossary } from '../src/glossary.ts';
 import { createHash } from 'node:crypto';
 import { seoulToday } from '../src/events.ts';
 import type { CultureEvent } from '../src/events.ts';
@@ -14,7 +15,8 @@ export function syncArguments(payload: Payload, today = seoulToday()) {
     p_jobs: payload.events.filter(event => event.end >= today).flatMap(event => (['en', 'ja', 'es'] as const).flatMap(locale => translationFields.map(field => {
       const text = event[field] || '';
       return { event_key: eventKey(event.id), locale, field, source_hash: sourceHash(text, locale), source_text: text,
-        translated_text: /[가-힣]/.test(text) ? null : text, priority: field === 'title' ? 0 : 1 };
+        translated_text: glossary(text,locale) ?? (/[가-힣]/.test(text) ? null : text),
+        priority: field === 'title' || (field==='place' && Date.parse(event.end)-Date.parse(today)<=3*86400000) ? 0 : 1 };
     }))),
     p_updated: payload.updatedAt, p_partial: payload.partial
   };
@@ -30,6 +32,14 @@ export function matchTranslations(events: CultureEvent[], locale: TargetLanguage
     if (!event || row.source_hash !== sourceHash(event[field] || '', locale)) continue;
     const fields = result.get(row.id) || {};
     fields[field] = row.text; result.set(row.id, fields);
+  }
+  for(const e of events){
+    const fields=result.get(e.id) || {};
+    for(const field of translationFields){
+      const term=glossary(e[field]||'',locale);
+      if(term) fields[field]=term;
+    }
+    if(Object.keys(fields).length)result.set(e.id,fields);
   }
   return [...result].map(([id, fields]) => ({ id, fields }));
 }

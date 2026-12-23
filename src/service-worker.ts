@@ -3,6 +3,7 @@ const worker = globalThis as unknown as ServiceWorkerGlobalScope;
 declare const BUILD_ID: string;
 declare const SHELL_ASSETS: string[];
 const CACHE = 'hiken-shell-' + BUILD_ID;
+declare const MAP_ASSETS:string[];
 const assets = SHELL_ASSETS;
 worker.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(assets)).then(() => worker.skipWaiting()));
@@ -12,6 +13,17 @@ worker.addEventListener('activate', event => {
 });
 worker.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
+  if(event.request.method==='GET' && url.origin===worker.location.origin && MAP_ASSETS.includes(url.pathname)){
+    event.respondWith((async()=>{
+      const cache=await caches.open(CACHE);
+      const hit=await cache.match(url.pathname);
+      if(hit)return hit;
+      const res=await fetch(event.request);
+      if(res.ok)await cache.put(url.pathname,res.clone()).catch(()=>undefined);
+      return res;
+    })());
+    return;
+  }
   if (event.request.method !== 'GET' || url.origin !== worker.location.origin || !assets.includes(url.pathname)) return;
   event.respondWith(fetch(event.request).catch(async () => {
     const cache = await caches.open(CACHE);

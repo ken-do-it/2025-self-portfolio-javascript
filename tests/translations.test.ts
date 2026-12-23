@@ -135,3 +135,11 @@ test('PostgreSQL migration enforces permissions, title priority, leases, content
     assert.equal(permissions.rows[0]?.unsafe, 0);
   } finally { await db.close(); }
 });
+
+test('glossary reuses exact fees and gives imminent venues higher priority',()=>{
+ const e={...event,fee:'무료',place:'서울광장',end:today};
+ const jobs=syncArguments({...payload,events:[e]},today).p_jobs;
+ assert.equal(jobs.find(j=>j.locale==='es'&&j.field==='fee')?.translated_text,'Gratis');
+ assert.equal(jobs.find(j=>j.field==='place')?.priority,0);
+ assert.equal(matchTranslations([e],'en',[])[0]?.fields.place,'Seoul Plaza');
+});

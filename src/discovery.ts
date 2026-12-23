@@ -1,4 +1,5 @@
 import type { CultureEvent } from './events.ts';
+import { read,write } from './preferences.ts';
 import { slug } from './share.ts';
 import { el, button } from './dom.ts';
 import { districtName } from './districts.ts';
@@ -17,12 +18,16 @@ export function recentKeys(value: unknown, latest?: string) {
   const keys = Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && /^[a-f0-9]{16}$/.test(v)) : [];
   return [...new Set(latest ? [latest,...keys] : keys)].slice(0,12);
 }
-export function recommend(events: CultureEvent[], saved: Set<string>, recent: CultureEvent[], today: string) {
+export function recommend(events: CultureEvent[], saved: Set<string>, recent: CultureEvent[], today: string, hidden:string[]=[]) {
   const interests = [...events.filter(e => saved.has(e.id)), ...recent];
-  const categories = new Set(interests.map(e => e.category)), areas = new Set(interests.map(e => e.district));
+  const categories=new Map<string,number>(), areas=new Map<string,number>();
+  for(const e of interests){
+    categories.set(e.category,(categories.get(e.category)||0)+1);
+    if(e.district) areas.set(e.district,(areas.get(e.district)||0)+1);
+  }
   const seen = new Set(interests.map(e => e.id));
-  const pool = events.filter(e => e.end >= today).map(e => ({
-    e, score: (seen.has(e.id) ? -20 : 0) + (areas.has(e.district) ? 5 : 0) + (categories.has(e.category) ? 4 : 0)
+  const pool = events.filter(e => e.end >= today && (!hidden.length || !hidden.includes(slug(e)))).map(e => ({
+    e, score: (seen.has(e.id) ? -20 : 0) + Math.min(8,(areas.get(e.district)||0)*4) + Math.min(7,(categories.get(e.category)||0)*3)
       + (e.start <= today ? 3 : 0) + Number(e.free) + Number(!!e.image)
   })).sort((a,b) => b.score-a.score || a.e.end.localeCompare(b.e.end) || a.e.id.localeCompare(b.e.id));
   const picks: CultureEvent[] = [];
@@ -36,7 +41,7 @@ export function recommend(events: CultureEvent[], saved: Set<string>, recent: Cu
   return picks;
 }
 export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[], locale: Locale, translations: TranslationMap,
-  today: string, open: (e:CultureEvent)=>void, clear:()=>void, historyMode:boolean, switchMode:(recent:boolean)=>void) {
+  today: string, open: (e:CultureEvent)=>void, clear:()=>void, historyMode:boolean, switchMode:(recent:boolean)=>void, refresh:()=>void) {
   const c = discovery[locale], section = el('section','shelf');
   section.id='shelf';
   const byKey = new Map(events.map(e=>[slug(e),e]));
@@ -47,7 +52,11 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
   }
   section.append(bar,el('p','muted',historyMode ? c.local : c.reason));
   const list=el('div','shelf-list');
-  for (const e of historyMode ? recent : recommend(events,saved,recent,today)) {
+  const stored=read('hiken:hidden');
+  const hidden=Array.isArray(stored)?stored.filter(k=>typeof k==='string').slice(0,100):[];
+  const interests=[...recent,...events.filter(e=>saved.has(e.id))];
+  const labels={ko:['숨기기','숨김 해제','관심 지역','관심 분야','일정 추천'],en:['Hide','Restore hidden','Your area','Your interest','By date'],ja:['非表示','非表示を解除','注目エリア','関心のある分野','日程順'],es:['Ocultar','Mostrar ocultos','Tu zona','Tu interés','Por fecha']}[locale]!;
+  for (const e of historyMode ? recent : recommend(events,saved,recent,today,hidden)) {
     const item=button('',()=>open(e),'pick');
     const poster=el('span','pick-art',messages[locale][e.category]);
     if(safeUrl(e.image,true)) {
@@ -57,9 +66,22 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
     const title=el('strong','',displayEvent(e,translations.get(e.id)).title);
     title.lang=translations.get(e.id)?.title ? locale : 'ko';
     const meta=el('small','',[districtName(e.district,locale),e.end<today ? c.ended : formatEventDate(e.start,locale,{month:'short',day:'numeric'}) + (e.start===e.end ? '' : ' – '+formatEventDate(e.end,locale,{month:'short',day:'numeric'}))].filter(Boolean).join(' · '));
-    item.append(poster,meta,title); list.append(item);
+    item.append(poster,meta,title);
+    if(historyMode){ list.append(item);continue; }
+    const reason=interests.some(i=>e.district && i.district===e.district)?labels[2]:
+      interests.some(i=>i.category===e.category)?labels[3]:labels[4];
+    const wrap=el('div','suggestion');
+    const hide=button(labels[0]!,()=>{write('hiken:hidden',[slug(e),...hidden].slice(0,100));refresh();});
+    hide.setAttribute('aria-label',labels[0]+' '+title.textContent);
+    wrap.append(item,el('small','',reason),hide);list.append(wrap);
   }
   section.append(list);
+  if(!historyMode && (recent.length || hidden.length)){
+    const reset={ko:'추천 기록 초기화',en:'Reset recommendations',ja:'おすすめをリセット',es:'Restablecer recomendaciones'}[locale];
+    const detail={ko:'최근 본 행사와 숨김 기록을 지웁니다. 저장한 행사는 유지됩니다.',en:'Clear recent views and hidden items? Saved events will stay.',ja:'閲覧履歴と非表示設定を削除します。保存済みは残ります。',es:'Se borrarán las vistas recientes y los ocultos. Los guardados se conservarán.'}[locale];
+    section.append(button(reset,()=>{if(confirm(detail)){write('hiken:hidden',[]);clear();}},'reset-picks'));
+  }
+  if(!historyMode && hidden.length) section.append(button(labels[1]!,()=>{write('hiken:hidden',[]);refresh();}));
   if (historyMode && !recent.length) section.append(el('p','muted',c.empty));
   if (historyMode && keys.length) section.append(button(c.clear,clear,'clear-recent'));
   return section;

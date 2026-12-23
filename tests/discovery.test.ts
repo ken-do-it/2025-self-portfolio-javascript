@@ -45,3 +45,35 @@ test('dense venue markers group without dropping events or hiding distant venues
   assert.deepEqual(groups.map(g=>g.events.length),[2,1]);
   assert.equal(new Set(groups.flatMap(g=>g.events)).size,3);
 });
+
+import { filterEvents } from '../src/events.ts';
+test('combined district, weekend, fee and multilingual category search',()=>{
+ const list=[{...events[1]!,free:true,district:'마포구'}, {...events[1]!,free:false}];
+ for(const query of ['마포구 전시','무료전시','Free exhibition','無料 展示','Exposición gratuita','이번 주말 마포']){
+   assert.equal(filterEvents(list,{query,category:'all',district:'',date:'',free:false,saved:false,ongoing:false},new Set(),'2026-11-06').length,1);
+ }
+});
+
+import { slug } from '../src/share.ts';
+test('hidden picks stay out of the fallback too',()=>{
+ const hidden=events.slice(0,4).map(slug);
+ assert.deepEqual(recommend(events,new Set(),[],'2026-11-10',hidden),[events[4]]);
+});
+
+import {parseState,searchPath} from '../src/navigation.ts';
+test('shareable map filters survive reload and ignore invalid input',()=>{
+ const s=parseState('?district=mapo&free=1&view=map&q=전시&date=invalid');
+ assert.equal(s.filters.district,'마포구');assert.equal(s.filters.date,'');
+ assert.deepEqual(parseState(searchPath(s,'ja').slice(1)),s);
+ assert.equal(parseState('?view=other&page=-9').page,1);
+});
+
+import { messages } from '../src/i18n.ts';
+test('suggestions from the four menus are valid queries',()=>{
+ for(const m of Object.values(messages)){
+   const list=events.map(e=>({...e,free:true}));
+   const filters={...parseState('').filters,query:m.free+' '+m.performance};
+   assert.deepEqual(filterEvents(list,filters,new Set(),'2026-11-10'),list.filter(e=>e.category==='performance'&&e.end>='2026-11-10'));
+   assert.deepEqual(Object.keys(m).sort(),Object.keys(messages.ko).sort());
+ }
+});

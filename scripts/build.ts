@@ -8,8 +8,8 @@ if (output !== fileURLToPath(new URL('../dist', import.meta.url))) throw new Err
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 await cp('public', 'dist', { recursive: true });
-const bundle = await build({ entryPoints: ['src/main.ts'], outdir: 'dist/assets', entryNames: '[name]-[hash]', metafile: true, bundle: true, minify: true, target: 'es2022', format: 'esm' });
-const js = '/' + Object.keys(bundle.metafile.outputs).find(file => file.endsWith('.js'))!.replace(/^dist\//, '');
+const bundle = await build({ entryPoints: ['src/main.ts'], outdir: 'dist/assets', entryNames: '[name]-[hash]', splitting:true,chunkNames:'[name]-[hash]', metafile: true, bundle: true, minify: true, target: 'es2022', format: 'esm' });
+const js = '/' + Object.keys(bundle.metafile.outputs).find(file => file.includes('/main-') && file.endsWith('.js'))!.replace(/^dist\//, '');
 const css = await readFile('public/style.css');
 const cssUrl = `/assets/style-${createHash('sha256').update(css).digest('hex').slice(0, 12)}.css`;
 await writeFile(`dist${cssUrl}`, css);
@@ -18,5 +18,6 @@ const html = (await readFile('public/index.html', 'utf8')).replace('/main.js', j
 await writeFile('dist/index.html', html);
 const hash = createHash('sha256');
 hash.update(html);
-await build({ entryPoints: ['src/service-worker.ts'], outfile: 'dist/service-worker.js', bundle: true, minify: true, target: 'es2022', format: 'iife', define: { BUILD_ID: JSON.stringify(hash.digest('hex').slice(0, 12)), SHELL_ASSETS: JSON.stringify(['/', js, cssUrl, '/favicon-32x32.png']) } });
+const chunks=Object.keys(bundle.metafile.outputs).map(k=>k.replace(/^dist/,'')).filter(k=>k!==js);
+await build({ entryPoints: ['src/service-worker.ts'], outfile: 'dist/service-worker.js', bundle: true, minify: true, target: 'es2022', format: 'iife', define: { BUILD_ID: JSON.stringify(hash.digest('hex').slice(0, 12)), MAP_ASSETS:JSON.stringify(chunks), SHELL_ASSETS: JSON.stringify(['/', js, cssUrl, '/favicon-32x32.png']) } });
 console.log('Built dist/');

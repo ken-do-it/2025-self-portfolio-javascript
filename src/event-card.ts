@@ -3,7 +3,7 @@ import { messages } from './i18n.ts';
 import type { Locale } from './i18n.ts';
 import type { CultureEvent } from './events.ts';
 import type { TranslationMap } from './translations.ts';
-import { pathFor } from './share.ts';
+import { pathFor,slug } from './share.ts';
 import { districtName } from './districts.ts';
 import { safeUrl, seoulToday } from './events.ts';
 import { displayEvent, translationCopy } from './translations.ts';
@@ -16,6 +16,7 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   const art = el('div', 'poster-art'); art.setAttribute('aria-hidden', 'true'); art.append(el('span', '', 'SEOUL'), el('strong', '', e.category === 'exhibition' ? '展' : e.category === 'performance' ? '音' : '遊'), el('span', '', 'CULTURE & EVERYDAY')); poster.append(art);
   if (safeUrl(e.image, true)) { const img = el('img'); img.src = safeUrl(e.image, true); img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove()); poster.append(img); }
   const save = button(saved.has(e.id) ? '♥' : '♡', () => bookmark(e, save), 'bookmark');
+  save.dataset.event=slug(e);
   save.setAttribute('aria-label', saved.has(e.id) ? t().unsave : t().save); save.setAttribute('aria-pressed', String(saved.has(e.id))); poster.append(save);
   const body = el('div', 'card-body'); const badges = el('div', 'badges'); badges.append(el('span', 'badge', t()[e.category])); if (e.free) badges.append(el('span', 'badge free', t().free));
   const title = el('h3', '', display.title); title.lang = fields?.title !== undefined ? locale : 'ko'; const venue = el('p', 'venue', display.place); venue.lang = fields?.place !== undefined ? locale : 'ko';
@@ -24,7 +25,8 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   const days = Math.round((Date.parse(e.end) - Date.parse(seoulToday())) / 86400000);
   const state = days < 0 ? {ko:'종료',en:'Ended',ja:'終了',es:'Finalizado'}[locale]
     : days === 0 ? {ko:'오늘 종료',en:'Ends today',ja:'本日終了',es:'Último día'}[locale]
-    : days <= 3 ? 'D−' + days : '';
+    : days <= 7 ? 'D−' + days : e.start>seoulToday() && Date.parse(e.start)-Date.parse(seoulToday())<=604800000
+      ? {ko:'곧 시작',en:'Starts soon',ja:'まもなく開始',es:'Próximamente'}[locale] : '';
   if (state) badges.append(el('span','badge end-badge',state));
   if (e.district) venue.before(el('p','district-name', districtName(e.district,locale)));
   article.addEventListener('click', ev => {
