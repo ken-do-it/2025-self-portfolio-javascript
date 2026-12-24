@@ -8,14 +8,12 @@ body{line-height:1.5}
 .home-mode .hero-feature .feature-caption{text-shadow:none}
 .home-mode .hero-copy h1{font-size:clamp(2rem,3.6vw,3rem)}
 .home-mode .shelf{margin-top:16px}
-.home-mode .shelf-tabs .rotate-picks{flex:0 0 44px;font-size:20px;margin-left:auto}
+.home-mode .shelf-tabs .rotate-picks{flex:0 0 44px;font-size:20px;margin-left:0}
 .shelf-tabs+p.muted{margin:4px 0}
 .home-mode .topics summary{font-size:var(--small);padding:8px 0;font-weight:500}
 @media(max-width:700px){
- .home-mode .hero-copy h1{font-size:clamp(1.65rem,7.7vw,2rem);margin:0 0 12px}
+ .home-mode .hero-copy h1{margin:0 0 12px}
  .home-mode .quick{margin:var(--gap) 0 0}
- .home-mode .shelf-list{grid-auto-columns:48%}
- .home-mode .shelf-tabs button{font-size:var(--body)}
 }
 .display-mode{min-height:44px;color:var(--green)}
 @media(max-width:760px){

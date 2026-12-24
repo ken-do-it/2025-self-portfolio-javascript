@@ -25,6 +25,6 @@ export const durationLabel=(n:number,l:Locale)=>n+({ko:'분',ja:'分',en:' min',
 
 // Strip only known institution suffixes, keeping status and audience labels.
 export function splitHeading(value:string){
- const found=value.match(/^[【\[]([^】\]]{1,45}(?:문화재단|문화센터|도서관|박물관|미술관|文化財団|文化センター|図書館|美術館|Foundation|Museum|Library))[】\]]\s*(.+)$/i);
+ const found=value.match(/^[【\[]((?:Fundación Cultural|Biblioteca|Museo|Centro Cultural) [^】\]]{1,45}|[^】\]]{1,45}(?:문화재단|문화센터|도서관|박물관|미술관|文化財団|文化センター|図書館|美術館|Foundation|Museum|Library))[】\]]\s*(.+)$/i);
  return found?{org:found[1]!,title:found[2]!}:{org:'',title:value};
 }

@@ -7,4 +7,3 @@
 .dark .event-card .badges .end-badge{background:#422d29;color:var(--accent)}
 .filter-sheet input[type=search]{width:100%;margin-bottom:10px}
 .filter-sheet .choices button[hidden]{display:none}
-.filter-sheet .apply-filter{box-shadow:0 8px var(--surface)}

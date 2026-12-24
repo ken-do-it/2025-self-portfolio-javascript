@@ -16,7 +16,7 @@ import {reconcileSaved} from './saved.ts';
 import {app, saved, ui, t, x} from './app-state.ts';
 import type {Actions} from './app-state.ts';
 
-import {renderResultsView} from './results.ts';
+import {listChanged,renderResultsView} from './results.ts';
 import {renderView} from './layout.ts';
 let loadVersion=0;
 const actions:Actions={render, renderResults, reset, apply, syncUrl, currentPath, showDetail, load, chooseDate, bookmark, focusResults, exploreMode, updateShelf};
@@ -173,9 +173,10 @@ let request:AbortController|undefined;
 async function load() {
   request?.abort();request=new AbortController();
   const version = ++loadVersion, requestedLocale = ui._locale;
+  const retry = ui._offline || ui._error || ui._stale || ui._translationUnavailable;
   ui._loading = true; ui._error = ''; renderResults();
   try {
-    const response = await fetch(`/api/getEvents?lang=${requestedLocale}`, { cache: 'no-cache', signal: AbortSignal.any([request.signal,AbortSignal.timeout(55_000)]), headers: { Accept: 'application/json' } });
+    const response = await fetch(`/api/getEvents?lang=${requestedLocale}`, { cache: retry ? 'reload' : 'default', signal: AbortSignal.any([request.signal,AbortSignal.timeout(55_000)]), headers: { Accept: 'application/json' } });
     const data: unknown = await response.json();
     if (version !== loadVersion) return;
     if (!data || typeof data !== 'object') throw new Error('INVALID_DATA');
@@ -245,8 +246,9 @@ function refreshTime(){
  }else if(ui._homeMode&&!document.querySelector('.shelf :focus,.shelf details[open]')){
    document.querySelectorAll('.feature-time,.culture-stats').forEach(node=>node.dispatchEvent(new Event('refresh-time')));
    updateShelf();
- }else if(!ui._homeMode&&!ui._filters.saved&&ui._view==='list'&&!document.querySelector('#results :focus')){
-   if(ui._filters.stay||ui._filters.open||/지금|open now|営業中|abierto ahora/i.test(ui._filters.query))renderResults();
+ }else if(!ui._homeMode&&!ui._filters.saved&&ui._view==='list'){
+   const timed=ui._filters.stay||ui._filters.open||/지금|open now|営業中|abierto ahora/i.test(ui._filters.query);
+   if(timed&&!document.querySelector('#results :focus,#results details[open]')&&listChanged())renderResults();
    else document.querySelectorAll('.time-status,.card-plan').forEach(node=>node.dispatchEvent(new Event('refresh-time')));
  }
  tick=next;

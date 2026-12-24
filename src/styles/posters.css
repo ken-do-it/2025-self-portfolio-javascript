@@ -2,7 +2,7 @@
 .home-mode .hero-feature .feature-caption{max-width:58%}
 .home-mode .pick-art:has(img.ready){background:var(--jade)}
 .home-mode .pick-art img{object-fit:contain;background:none;border-radius:0}
-.home-mode .pick-art{aspect-ratio:3/4;width:min(100%,19vh);margin:auto}
+.home-mode .pick-art{aspect-ratio:3/4;width:min(100%,19vh);margin:0}
 .home-mode .pick strong{margin-top:4px;-webkit-line-clamp:2}
 .home-mode .hero .quick{margin-bottom:10px}
 @media(max-width:700px){
@@ -18,6 +18,20 @@
  .home-mode .hero-copy h1{line-height:1.2}
  .home-mode .pick{gap:4px}
  .home-mode .pick strong{margin-top:0}
- .home-mode .pick-art{margin-block:0}
+ .home-mode .pick-art{margin:0 auto}
  .home-mode .hero-feature:has(.feature-caption){margin-right:0}
+}
+@media(min-width:761px){
+ .home-mode .hero-feature:has(.feature-caption){height:auto;min-height:300px;max-height:none;display:flex;align-items:center}
+ .home-mode .hero-feature .feature-caption{position:relative;padding:22px}
+ .home-mode .hero-feature>img{inset:0 0 0 auto}
+ .home-mode .shelf-list{gap:24px;grid-auto-columns:calc((100% - 72px)/4)}
+ .home-mode .pick-art{width:min(100%,180px)}
+}
+@media(max-width:700px){
+ .home-mode .hero-feature h2{margin-bottom:6px}
+ .home-mode .hero .feature-time{letter-spacing:0;line-height:1.35}
+ .home-mode .hero-copy h1{font-size:clamp(1.5rem,7.4vw,2rem)}
+ .home-mode .hero-copy h1:lang(es){font-size:clamp(1.375rem,6.6vw,1.8rem)}
+ .home-mode .shelf-tabs button{min-height:44px}
 }

@@ -1,3 +1,17 @@
+# 운영 및 복구
+
+1. [검사 목록](.github/README.md)을 통과한 변경만 main에 반영합니다. 기존 Vercel Git 연동으로 배포하며 별도 수동 배포를 중복 실행하지 않습니다.
+2. Vercel에서 www.hiken.org의 배포 상태가 READY이고 Git 커밋이 main과 같은지 확인합니다. 아래 두 명령으로 운영 화면을 확인합니다.
+3. 행사 목록이 비거나 오래되면 /api/getEvents?lang=ko 응답과 원본 갱신 상태를 확인합니다. 번역 지연은 /api/translationStatus와 Vercel 실행 기록을 확인합니다. 자동 번역 예약은 매일 UTC 01시 15분(한국 10시 15분)이며 실제 실행 시간은 달라질 수 있습니다. 무료 한도와 일일 예산을 확인하고 중복 실행을 피합니다.
+4. 장애가 발생하면 Vercel에서 직전 정상 배포로 복구하고, 문제가 된 커밋을 `git revert <commit>`으로 되돌려 검사 후 main에 반영합니다. 운영 주소와 커밋을 다시 대조합니다. DB와 환경변수는 Git 복구 범위 밖입니다.
+
+```sh
+node scripts/layout-check.mjs https://www.hiken.org/
+node scripts/mobile.mjs https://www.hiken.org/ 390 chromium
+```
+
+아래는 과거 기록입니다. 당시의 미완료 항목과 배포 대기 문구는 현재 작업 지시로 사용하지 않습니다.
+
 # 운영 배포 기록 — 2026-11-03
 
 ## 2026-11-09 자동 번역 운영 배포 준비

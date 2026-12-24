@@ -70,7 +70,9 @@ export function filterPanel(lang:Locale,filters:Filters,tools:HTMLElement,count:
     const q=find.value.trim().toLowerCase();
     for(const b of regions.querySelectorAll('button'))b.hidden=![b.dataset.area,b.textContent].some(v=>v?.toLowerCase().includes(q));
   };
-  dialog.replaceChildren(button(t.close+' ×',()=>dialog.close(),'close'),el('h2','',name),genres,dates,opts,el('h3','',t.district),find,regions,submit);sync();
+  const body=el('div','filter-body');
+  body.append(genres,dates,opts,el('h3','',t.district),find,regions);
+  dialog.replaceChildren(button(t.close+' ×',()=>dialog.close(),'close'),el('h2','',name),body,submit);sync();
  }
  for(const key of [...(filters.areas||[]),filters.district].filter(Boolean)){
    chips.append(button(districtName(key,lang)+' ×',()=>apply({...filters,district:filters.district===key?'':filters.district,areas:filters.areas?.filter(a=>a!==key)})));

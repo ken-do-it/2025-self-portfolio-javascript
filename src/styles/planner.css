@@ -4,39 +4,29 @@
 .journal progress{accent-color:var(--green);width:100%}
 .journal-edit{border-block:1px solid var(--line);padding:14px 0}
 .journal-entry{font-size:14px}
-
 .health summary{padding:12px;min-height:44px;cursor:pointer}
 .health,.field-coverage{max-width:100%;overflow-wrap:anywhere}
 .journal input[hidden]{display:none}
-
 .visit-picker{display:grid;grid-template-columns:1.3fr 1fr;gap:8px;margin:12px 0}
 .visit-picker :is(input,select){width:100%;min-width:0;padding:6px;font-size:16px}
 .visit-picker :is(small,button){grid-column:1/-1}
 .visit-picker [hidden],.calendar-export[hidden]{display:none!important}
 .all-day{display:flex;align-items:center;gap:8px;padding-block:8px}
-
 .journal-edit[data-error]::after{content:attr(data-error)}
-
 .undo:disabled,.redo:disabled{display:none}
 @media(max-width:480px){
-
  .journal :is(button,input,select),.course :is(button,select),.visit-picker :is(input,select){max-width:100%;min-width:0;min-height:44px}
  .journal button,.itinerary button{white-space:normal;overflow-wrap:anywhere}
  .journal input[type=checkbox]{vertical-align:middle}
 }
-
 .card-plan{word-break:keep-all;display:block;width:100%;margin:8px 0;font-variant-numeric:tabular-nums}
-
 .backup-settings{border-top:1px solid var(--line);padding-top:8px}
 .backup-settings label,.backup-settings button{display:block;margin-block:8px}
 .journal button[aria-pressed=true]{background:var(--green);color:var(--on)}
-
 .map-board g[aria-pressed=true] circle:last-of-type{stroke:#ff9236;stroke-width:5px}
-.venue-group{display:block;margin-block:12px;overflow-wrap:anywhere}
+.venue-group{margin-block:12px;overflow-wrap:anywhere}
 .expand-radius{min-height:44px}
-
 .course .swap-stop,.course .route-style,.backup-settings summary,.journal>button{min-height:44px}
 .course .choices label{overflow-wrap:anywhere;min-width:0}
 .course .choices label input[type=checkbox]{width:auto;margin-inline:8px}
-
 .journal-search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}.journal-search input{min-width:0}.journal-search button{min-height:44px}

@@ -4,7 +4,6 @@
 .event-card .card-body .bookmark{right:0;top:0;background:transparent;color:var(--green);border:0;width:44px;height:44px}
 .event-card .badges{padding-right:44px;min-height:38px;align-content:center;gap:6px}
 .event-card .badges .badge{padding:0;font-size:var(--small);background:none;color:var(--muted)}
-.event-card .badges .end-badge{color:var(--accent)}
 .event-card .card-body h3{display:block;overflow:visible;font-size:1.125rem;margin:6px 0 8px}
 .compact .card-body p{margin:0;color:var(--muted);font-size:var(--small)}
 .compact .poster-art{justify-content:center;padding:0}
@@ -30,7 +29,6 @@
 :lang(ko):is(.detail-dialog h2,.visit-guide,.visit-note){word-break:keep-all}
 :lang(es) .home-mode .hero-copy h1{font-size:clamp(1.6rem,7vw,3rem)}
 .compact .card-body{padding:0}
-
 .event-card .card-body .venue{line-height:1.5}
 .detail-dialog :is(p,dd){line-height:1.6}
 .event-card .badges>*{max-width:100%;overflow-wrap:anywhere;white-space:normal}
@@ -42,7 +40,7 @@
 .topics[open] :is(button,select){margin:3px 2px;max-width:calc(100% - 4px)}
 .topics p{margin:12px 0 4px;color:var(--muted)}
 .topics .pick-focus{display:block}
-.home-mode .pick strong{line-height:1.45;margin-top:8px}
+.home-mode .pick strong{line-height:1.45;}
 @media(min-width:761px){
  #app:not(.home-mode) .discover{margin-top:0;padding-top:8px}
  .discover .section-bar,.discover .categories{margin-block:8px}

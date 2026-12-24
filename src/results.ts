@@ -16,6 +16,20 @@ import {translationComplete, translationCopy} from './translations.ts';
 import {saved, ui, t, x} from './app-state.ts';
 import type {Actions} from './app-state.ts';
 
+function matches(){
+  const available=ui._filters.translated && ui._locale!=='ko'?ui._events.filter(e=>translationComplete(e,ui._translations.get(e.id))):ui._events;
+  const now=seoulToday();
+  const rank=ui._filters.query?relevance(ui._filters.query,ui._translations):()=>0;
+  const order = (a:CultureEvent,b:CultureEvent)=>(ui._sort==='price'?priceRank(a)-priceRank(b):ui._sort==='ending'?a.end.localeCompare(b.end):ui._sort==='newest'?b.start.localeCompare(a.start):a.start.localeCompare(b.start))||rank(a,b);
+  const result = filterEvents(available, ui._filters, saved, now, ui._translations).sort(order);
+  return {available,now,order,result};
+}
+
+export function listChanged(){
+  const {result}=matches();
+  return result.length!==ui._currentList.length||result.some((event,i)=>event!==ui._currentList[i]);
+}
+
 export function renderResultsView({renderResults, render, reset, apply, syncUrl, showDetail, load, chooseDate, bookmark, focusResults}:Actions) {
   syncUrl();
   document.querySelectorAll('.dock button').forEach((btn,i)=>{
@@ -53,11 +67,7 @@ export function renderResultsView({renderResults, render, reset, apply, syncUrl,
     menu?.querySelector('.coverage')?.remove();
     (ui._translationUnavailable||!menu?host:menu).append(info);
   }
-  const available=ui._filters.translated && ui._locale!=='ko'?ui._events.filter(e=>translationComplete(e,ui._translations.get(e.id))):ui._events;
-  const now=seoulToday();
-  const rank=ui._filters.query?relevance(ui._filters.query,ui._translations):()=>0;
-  const order = (a:CultureEvent,b:CultureEvent)=>(ui._sort==='price'?priceRank(a)-priceRank(b):ui._sort==='ending'?a.end.localeCompare(b.end):ui._sort==='newest'?b.start.localeCompare(a.start):a.start.localeCompare(b.start))||rank(a,b);
-  let result = filterEvents(available, ui._filters, saved, now, ui._translations).sort(order);
+  let {available,now,order,result}=matches();
   if(ui._filters.saved){
     if(location.hash.startsWith('#plan='))ui._personal=1;
     const navigation=el('nav','personal-nav');

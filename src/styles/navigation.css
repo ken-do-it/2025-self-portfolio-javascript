@@ -11,23 +11,20 @@ body:has(.map-expanded){overflow:hidden}
  .map-expanded .map-frame{max-height:66dvh}
  .map-expanded .map-board{padding:6px}
 }
-
 .journal-edit textarea{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;width:100%;min-width:0;font:inherit;resize:vertical;padding:8px}
 .journal-entry{white-space:pre-wrap}
 .diary-stats summary,.pending-events summary,.pending-events button{min-height:44px;padding:10px;cursor:pointer}
 .pending-events button{display:block;width:100%;overflow-wrap:anywhere;text-align:start}
-
 .compare-dialog details{overflow:auto;margin-top:12px}
 .compare-table{border-collapse:collapse;width:100%}
 .compare-table :is(th,td){padding:10px;border:1px solid var(--line);min-width:8rem;text-align:start;overflow-wrap:anywhere}
 .compare-table .diff{background:color-mix(in srgb,var(--ink) 6%,transparent)}
-
 .home-mode .hero-feature .feature-button{background:#fff;color:#123e32;border-radius:10px;min-height:44px}
 .home-mode .pick img{border-radius:12px;object-fit:contain}
 @media(min-width:961px){
  .home-mode .hero{padding-block:14px;gap:32px}
  .home-mode .hero-feature{height:300px}
- .home-mode .hero-copy h1{font-size:clamp(36px,3vw,48px);margin-block:12px}
+ .home-mode .hero-copy h1{margin-block:12px}
  .home-mode .culture-stats{margin-block:14px}
 }
 @media(max-width:760px){
@@ -35,24 +32,19 @@ body:has(.map-expanded){overflow:hidden}
  .home-mode .hero-feature:has(.feature-caption){display:block;height:auto;max-height:none;box-shadow:none;border-radius:14px}
  .home-mode .hero-feature .feature-caption{position:static}
  .home-mode .feature-caption :is(.feature-label,p){display:none}
- .home-mode .feature-caption h2{margin:0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
- .search .primary .symbol{display:none}
+ .home-mode .feature-caption h2{margin:0;font-size:16px;overflow-wrap:anywhere}
 @media(max-width:760px){
-
  #app:not(.home-mode) .hero .search:has(.open-filter){margin-block:0}
  .shortcuts .tool-menu[open]{min-width:0}
 }
 .home-mode .feature-time{margin:4px 0;font-size:13px}
  .home-mode .feature-button{text-shadow:none}
 }
-
 .detail-facts{display:grid;gap:5px;padding:14px;border-radius:12px;background:color-mix(in srgb,var(--ink) 6%,transparent);overflow-wrap:anywhere;line-height:1.45}
 .program{white-space:pre-line}
-
 .manage-venues summary,.manage-venues button,.venue-near{min-height:44px;padding:10px;overflow-wrap:anywhere}
 .venue-group{flex-wrap:wrap}
 @media(max-width:760px){.map-expanded .map-side{padding:10px;border-radius:16px;background:var(--surface);box-shadow:0 -6px 24px #10281a14}}
-
 #results[data-section="0"]>:is(.profile,.itinerary),
 #results[data-section="1"]>:not(.personal-nav,.itinerary,.notice),
 #results[data-section="2"]>:not(.personal-nav,.profile,.notice){display:none}
@@ -60,7 +52,6 @@ body:has(.map-expanded){overflow:hidden}
 .saved-tools summary{padding:12px 0;min-height:44px}
 .saved-tools .section-bar{position:static}
 .discover:has(#results[data-section="1"],#results[data-section="2"]) .saved-tools{display:none}
-
 .event-card{--genre:#286556}
 .event-card.performance{--genre:#734365}
 .event-card.festival{--genre:#855114}
@@ -73,9 +64,7 @@ body:has(.map-expanded){overflow:hidden}
  @keyframes arrive{from{opacity:.45;transform:translateY(5px)}}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
-
 .stay-filter{display:block;max-width:100%;width:min(100%,360px);min-height:44px;margin-block:8px;font-size:16px}
-
 .compare-index{display:none}
 .compare-table td.best-price{box-shadow:inset 4px 0 #419874;font-weight:bold}
 .compare-columns button{margin:4px}
@@ -85,13 +74,10 @@ body:has(.map-expanded){overflow:hidden}
  .compare-index{display:block;font-size:13px;margin-bottom:6px}
  .compare-table th{background:var(--ink);color:var(--surface)}
 }
-
 .course-field{display:grid;gap:5px;font-size:13px;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .course-field :is(input,select){width:100%;min-width:0;min-height:44px;font-size:16px}
 .course-out:has(.course-card:nth-child(2)){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px}
-
 .list-options{display:flex;align-items:center;gap:6px;margin:4px 0 8px;flex-wrap:wrap}
-
 .list-options .stay-filter{width:auto;padding:4px}
 .list-options .result-count{flex:1;min-width:62px}
 .filter-row .reset{font-size:21px;width:44px;padding:0}
@@ -102,14 +88,12 @@ body:has(.map-expanded){overflow:hidden}
  .discover .filter-row select:not(dialog select){min-width:0;flex:1}
  #app:not(.home-mode) .hero .quick{margin-block:0}
 }
-
 .logo{font-weight:740;text-wrap:balance}
 .logo>span:first-child{box-shadow:inset 0 0 0 2px #ffffff45;outline:1px solid #ad4228;outline-offset:1px}
 .hero h1,.event-card h3{text-wrap:balance;line-height:1.32}
 .state,.notice{border-inline-start:4px solid #b95337;padding:14px;line-height:1.55;overflow-wrap:anywhere}
 .state{background:linear-gradient(135deg,#af512409 25%,transparent 25%) 0 0/18px 18px,var(--surface)}
 .badges{row-gap:5px}
-
 .plan-day summary{padding:12px;min-height:44px;font-weight:bold}
 .plan-day [aria-current=date]{border-left:5px solid #bc572a}
 .reading .visit :is(label,button,a){display:none}
@@ -121,15 +105,12 @@ body:has(.map-expanded){overflow:hidden}
  .shortcuts .quick button{white-space:nowrap;padding:6px 9px;scroll-snap-align:start}
  .shortcuts .categories{border-inline-start:1px solid var(--line);padding-left:8px}
  .discover .filter-row .reset{min-width:44px;text-decoration:none}
-
  .list-options .stay-filter{padding-inline:2px}
 }
-
 .event-card .organizer{display:block;color:var(--ink);opacity:.82;margin-top:4px;overflow-wrap:anywhere}
 .event-card .card-body :is(.dates,.venue){font-size:14px;line-height:1.45}
 .source-label{font-size:14px;font-weight:650}.detail-facts button{min-height:44px;justify-self:start}.detail-dialog .program{line-height:1.65;overflow-wrap:anywhere}
 .near-stops{display:grid;gap:4px;grid-column:1/-1}.near-stops a{white-space:normal;overflow-wrap:anywhere}
-
 :focus-visible{outline:3px solid #19745a;outline-offset:3px}
 .dark :focus-visible{outline-color:#9de8cb}
 :where(button,select,summary,.map-link,.detail-actions a){min-height:44px}
@@ -140,17 +121,14 @@ body:has(.map-expanded){overflow:hidden}
  .list-options .result-count{min-width:50px}
  .list-options .stay-filter{max-width:36%}
 }
-
 @media(max-width:760px){
  #app:not(.home-mode) .hero .search{padding:2px}
  #app:not(.home-mode) .hero .search :is(button,input){min-height:44px;height:44px}
-
  .discover:not(:has(.saved-tools)) .section-bar{margin:1px 0}
  .discover .list-options{margin:2px 0 4px}
  .discover .filter-row .result-sort{padding-inline:5px;font-size:14px}
  .shortcuts::-webkit-scrollbar{display:none}
 }
-
 @media(max-width:760px){
  .discover .shortcuts .quick button{white-space:normal;overflow-wrap:anywhere;line-height:1.1}
  #app:not(.home-mode):has(.shortcuts .quick) .topbar{min-height:54px;padding-block:0}
@@ -160,25 +138,20 @@ body:has(.map-expanded){overflow:hidden}
  .hero .search .open-filter{background:var(--surface);color:var(--green);padding:4px;border:1px solid var(--line)}
  #app:not(.home-mode) .hero .search{gap:3px;margin-block:2px}
  .discover .shortcuts .filter-row{margin:0;gap:0;flex:0 0 auto;width:auto}
-
  #app:not(.home-mode) .hero .search .primary{font-size:0;padding:0;width:44px}
  #app:not(.home-mode) .hero .search .primary .symbol{display:inline-block}
  .discover .shortcuts .tool-menu:not([open]) summary{justify-content:center}
  #app:not(.home-mode) .hero:has(.open-filter){padding-block:0;margin-block:0}
  #app:not(.home-mode) .discover:has(.shortcuts .quick){padding-top:0;margin-top:0}
-
  .shortcuts .chips:empty{display:none}
  .discover .section-bar:has(.result-sort){display:flex;flex-direction:row;align-items:center;gap:4px}
  .section-bar .result-sort{width:27%;min-height:44px;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:inherit}
-
  .shortcuts .quick button{padding-inline:1px}
  .shortcuts .quick{width:auto}
  #app:not(.home-mode) .hero.folded:not(:focus-within){position:static}
 }
-
 .search .primary .symbol{display:none}
 @media(max-width:760px){
-
  #app:not(.home-mode) .hero .search:has(.open-filter){margin-block:0}
  .shortcuts .tool-menu[open]{min-width:0}
 }
@@ -187,20 +160,16 @@ body:has(.map-expanded){overflow:hidden}
 .home-mode .culture-stats strong{font-variant-numeric:tabular-nums}
 .visit-guide{margin-block:10px;line-height:1.5;font-size:14px}.visit-guide button{padding:4px 8px;min-height:44px}.visit-guide button:disabled{opacity:.65}
 .topics select{max-width:100%;margin:3px;min-height:44px}
-
 .plan-day .visit{border-inline-start:3px solid var(--jade,#3b7966);padding-inline-start:10px}.visit input[type=checkbox]{width:22px;min-height:22px;accent-color:#165448}
-
 mark{background:#ffe0b5;color:#59331c;border-radius:3px}
 .dark mark{background:#784023;color:#fff3da}
 .poster-art{background-image:repeating-linear-gradient(45deg,transparent 0 18px,#fff2 18px 19px)}
 .home-mode .feature-caption h2{line-height:1.4}
 .event-card :is(.dates,.district-name){font-variant-numeric:tabular-nums}
-
 .lightbox img.zoomed{max-width:none;max-height:none;width:150%;cursor:zoom-out}
 .detail-dialog{scroll-padding-block:64px 104px}
 @media(max-width:760px){
- .detail-dialog .detail-actions{position:static;margin-bottom:0}
- .detail-dialog .art-zoom img.detail-poster{height:125px;margin:0}
+ .detail-dialog .detail-actions{margin-bottom:0}
  .detail-dialog .detail-facts{padding:10px}
  .detail-dialog .visit-guide button{font-size:13px;padding:4px}
  .detail-dialog .visit-guide .choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr))}

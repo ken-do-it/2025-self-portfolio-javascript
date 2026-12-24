@@ -7,6 +7,7 @@ try{
  for(const [lang,query] of Object.entries({ko:'전시 90분',ja:'展示 90分',en:'exhibition 90 minutes',es:'exposición 90 minutos'})){
   const p=await browser.newPage({viewport:{width:320,height:760}});
   const errors=[];
+  await p.clock.install();
   p.on('pageerror',e=>errors.push(e.message));
   await p.goto(base+'?lang='+lang,{waitUntil:'domcontentloaded'});
   await p.waitForSelector('.pick');
@@ -51,6 +52,12 @@ try{
   await p.locator('input[type=search]').first().fill(query);
   await p.locator('.search button').first().click();
   await p.waitForSelector('.event-card');
+  const menu=p.locator('.event-card summary').first();
+  await menu.click();
+  await menu.evaluate(e=>e.blur());
+  await p.clock.fastForward(91000);
+  assert.ok(await menu.evaluate(e=>e.closest('details').open),lang+' menu closed during refresh');
+  await menu.click();
   for(const w of widths)await check('results',w);
   await check('compact',390,820);
   assert.ok(await p.evaluate(()=>document.querySelector('.event-card:nth-child(2) .venue').getBoundingClientRect().bottom<document.querySelector('.dock').getBoundingClientRect().top),lang+' second venue below fold');
@@ -58,6 +65,12 @@ try{
    if(theme==='dark')await p.locator('.mode').click();
    await p.locator('.open-filter').click();
    const sheet=p.locator('dialog[open]');
+   const last=sheet.locator('[data-area]').last();
+   for(const width of [320,390]){
+    await p.setViewportSize({width,height:720});
+    await last.evaluate(e=>e.scrollIntoView({block:'end',behavior:'instant'}));
+    assert.ok(await last.evaluate(e=>e.getBoundingClientRect().bottom<=e.closest('dialog').lastElementChild.getBoundingClientRect().top),lang+' covered district');
+   }
    await sheet.locator('input[type=search]').fill('마포');
    assert.equal(await sheet.locator('[data-area]:visible').count(),1);
    const area=sheet.locator('[data-area]:visible');
@@ -65,9 +78,12 @@ try{
    const ratios=await area.evaluate(b=>{
     const lum=color=>color.match(/\d+/g).slice(0,3).map(Number).map(c=>c/255).reduce((s,v,i)=>s+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4),.05);
     const style=getComputedStyle(b),bg=lum(style.backgroundColor);
-    return [style.color,getComputedStyle(b.closest('dialog')).backgroundColor].map(c=>Math.max(lum(c)/bg,bg/lum(c)));
+    const sheet=b.closest('dialog'),surface=lum(getComputedStyle(sheet).backgroundColor);
+    const edge=lum(getComputedStyle(sheet.querySelector('input[type=search]')).borderTopColor);
+    const contrast=(a,b)=>Math.max(a/b,b/a);
+    return [contrast(lum(style.color),bg),contrast(surface,bg),contrast(edge,surface)];
    });
-   assert.ok(ratios[0]>=4.5&&ratios[1]>=3,lang+' '+theme+' '+ratios);
+   assert.ok(ratios[0]>=4.5&&ratios[1]>=3&&ratios[2]>=3,lang+' '+theme+' '+ratios);
    await sheet.locator('.close').click();
   }
   await p.locator('.mode').click();

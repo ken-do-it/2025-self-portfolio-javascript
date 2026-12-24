@@ -1,5 +1,5 @@
 .dark :is(.dock button[aria-current],.shelf-tabs button[aria-pressed=true],.mode){color:var(--green);background:transparent}
-.filter-sheet :is(input,button:not(.primary)),.topics select{border-color:var(--edge)}
+:root .filter-sheet :is(input,button:not(.primary)),:root .topics select{border-color:var(--edge)}
 .filter-sheet .choices [aria-pressed=true],.topics button[aria-pressed=true]{background:var(--green);color:var(--on)}
 :is(.filter-sheet,.topics) button[aria-pressed=true]:before{content:'✓ '}
 :is(.search,.detail-actions,.filter-sheet) .primary:active{background:#103f36;color:white}
