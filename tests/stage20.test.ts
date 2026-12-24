@@ -31,7 +31,7 @@ import {shorter} from '../src/itinerary.ts';
 import type {CultureEvent} from '../src/events.ts';
 import {queryEvents} from '../src/query.ts';
 const date='2031-01-01';
-const events=[127,127.4,127.1].map((longitude,i)=>({id:String(i),category:'exhibition',start:date,end:date,latitude:37.5,longitude,time:'09:00~18:00',title:'Seoul',place:'서울',district:'마포구',free:true} as CultureEvent));
+const events=[127,127.04,127.01].map((longitude,i)=>({id:String(i),category:'exhibition',start:date,end:date,latitude:37.5,longitude,time:'09:00~18:00',title:'Seoul',place:'서울',district:'마포구',free:true} as CultureEvent));
 const plan=events.map(({id},i)=>({id,date,time:(10+2*i)+':00',note:id}));
 test('route preview preserves notes, order of original and start',()=>{
  const result=shorter(plan,new Map(events.map(e=>[e.id,e])));
@@ -39,7 +39,7 @@ test('route preview preserves notes, order of original and start',()=>{
 });
 test('closed venues cannot move',()=>assert.equal(shorter(plan,new Map(events.map(e=>[e.id,{...e,time:'12:00'}]))),undefined));
 for(const query of ['전시 1시간 반','전시90분','exhibition an hour and a half','展示1時間半','exposición una hora y media']){
- test('same events '+query,()=>assert.deepEqual(queryEvents(events,{...parseState('').filters,query},new Set(),date),events));
+ test('same events '+query,()=>assert.deepEqual(queryEvents(events,{...parseState('').filters,query},new Set(),'2030-12-31'),events));
 }
 import {seoulTerms} from '../src/seoul-terms.ts';
 import {glossary} from '../src/glossary.ts';

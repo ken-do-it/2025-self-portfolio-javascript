@@ -11,20 +11,20 @@ import { messages } from './i18n.ts';
 import type { Locale } from './i18n.ts';
 import { extra } from './enhancements-i18n.ts';
 import { el, button } from './dom.ts';
-import { formatEventDate } from './format.ts';
+import { period } from './format.ts';
 import { displayEvent, translationComplete, translationCopy, validFields } from './translations.ts';
 import type { Translation } from './translations.ts';
 
 export function summary(e:CultureEvent,l:Locale){
- const period=[...new Set([e.start,e.end])].map(d=>formatEventDate(d,l)).join(' – ');
- const info=[messages[l][e.category],e.place,period,e.time,e.free?messages[l].free:e.fee,e.audience].filter(Boolean);
+
+ const info=[messages[l][e.category],e.place,period(e.start,e.end,l),e.time,e.free?messages[l].free:e.fee,e.audience].filter(Boolean);
  return {ko:'제공된 정보로 구성한 안내',en:'Based on supplied event details',ja:'提供情報に基づく概要',es:'Resumen basado en los datos disponibles'}[l]+'\n'+info.join(' · ');
 }
 
 export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: Translation = {}, nearby: {title:string; open:()=>void}[] = []) {
   const t = () => messages[locale];
   const x = () => extra[locale];
-  const formatted = (key: string) => formatEventDate(key, locale);
+
   const dialog = el('dialog', 'detail-dialog'); const close = button(`${t().close} ×`, () => dialog.close(), 'close');
   dialog.setAttribute('aria-labelledby', 'detail-title');
   dialog.append(close);
@@ -33,7 +33,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
       const large=el('dialog','lightbox');
       const poster=el('img');poster.src=img.src;poster.alt=img.alt;
       large.setAttribute('aria-label',img.alt);large.append(button(t().close,()=>large.close()),poster);
-      large.onclose=()=>large.remove();dialog.append(large);large.showModal();
+      poster.onclick=()=>poster.classList.toggle("zoomed");large.onclose=()=>large.remove();dialog.append(large);large.showModal();
     },'enlarge');
     zoom.setAttribute('aria-label',zoom.textContent!);zoom.replaceChildren(img);zoom.classList.add('art-zoom');img.onload=()=>img.classList.add('ready');img.onerror=()=>{zoom.replaceWith(el('div','missing-art',t()[e.category]));};dialog.append(zoom); img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove());  }
   const heading = el('h2', '', e.title); heading.id = 'detail-title'; heading.lang = 'ko';
@@ -42,7 +42,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   if(hours(e).booking)dialog.append(el('span','badge end-badge',hourLabels[locale].book));
   const facts=el('div','detail-facts');
   const where=el('span','',e.place);
-  facts.append(el('strong','',formatted(e.start)+(e.end===e.start?'':' – '+formatted(e.end))),where,
+  facts.append(el('strong','',period(e.start,e.end,locale)),where,
     el('span','',feeText(e,locale)+' · '+reservation(e,locale)));
   const copyPlace=button({ko:'장소 복사',ja:'会場をコピー',en:'Copy venue',es:'Copiar lugar'}[locale],async()=>{
     const value=[e.district,e.place].filter(Boolean).join(' ');
@@ -57,18 +57,19 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   const description = el('p', 'program', e.description || summary(e,locale)); description.lang = e.description?'ko':locale;
   const origin=el('small','source-label');
   const provenance=(translated=false)=>{
-    origin.textContent=!e.description?{ko:'행사 정보로 만든 요약',en:'Summary from event details',ja:'イベント情報の要約',es:'Resumen de la ficha'}[locale]:
+    if(e.description)origin.textContent=
       translated?x().machine:{ko:'서울시 원문',en:'Original · Seoul',ja:'ソウル市の原文',es:'Original de Seúl'}[locale];
   };
   provenance();
   dialog.append(dl);
   if(e.description)dialog.append(el('h3','',x().description),origin,description);
   else{
-    const source=el('details','summary-source');source.append(el('summary','',origin.textContent||''),description);dialog.append(source);
+    origin.textContent={ko:'서울시 제공 정보 요약 · 상세 설명 미제공',en:'Seoul data summary · No description supplied',ja:'ソウル市情報の要約・詳細説明なし',es:'Resumen de datos de Seúl · Sin descripción'}[locale];
+    dialog.append(origin,description);
   }
   const missing=[!e.time&&x().time,!e.free&&!e.fee&&t().fee,!e.audience&&t().audience].filter(Boolean);
   if(missing.length)facts.append(el('small','',t().unknown+' · '+missing.join(' · ')));
-  if(/휴관|휴무|사전\s*예약|예약\s*필수/.test([e.time,e.description,e.fee].join(' '))){
+  if(!e.description||/휴관|휴무|사전\s*예약|예약\s*필수/.test([e.time,e.description,e.fee].join(' '))){
     dl.before(el('p','visit-note',{ko:'방문 전 휴관일·예약 조건을 공식 안내에서 확인하세요.',en:'Check closures and booking requirements before visiting.',ja:'休館日と予約条件を公式サイトでご確認ください。',es:'Consulta los cierres y requisitos de reserva antes de ir.'}[locale]));
   }
   const translateStatus = el('p', 'muted'); translateStatus.setAttribute('role', 'status');

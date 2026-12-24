@@ -10,7 +10,7 @@ import { slug } from './share.ts';
 import { el, button } from './dom.ts';
 import { districtName } from './districts.ts';
 import { messages, type Locale } from './i18n.ts';
-import { displayEvent, type TranslationMap } from './translations.ts';
+import { translationComplete,displayEvent, type TranslationMap } from './translations.ts';
 import { formatEventDate } from './format.ts';
 import { safeUrl } from './events.ts';
 
@@ -28,7 +28,7 @@ export function prefersFree(rows:CultureEvent[]){
  const unique=[...new Map(rows.map(e=>[e.id,e])).values()];
  return unique.length>=3 && unique.filter(e=>e.free).length/unique.length>=0.75;
 }
-export function recommend(events: CultureEvent[], saved: Set<string>, recent: CultureEvent[], today: string, hidden:string[]=[],translated?:TranslationMap,weekends=false) {
+export function recommend(events: CultureEvent[], saved: Set<string>, recent: CultureEvent[], today: string, hidden:string[]=[],translated?:TranslationMap,weekends=false,boost=new Set<string>(),turn=0,stay=60) {
   const interests = [...events.filter(e => saved.has(e.id)), ...recent];
   const categories=new Map<string,number>(), areas=new Map<string,number>();
   for(const e of interests){
@@ -39,11 +39,12 @@ export function recommend(events: CultureEvent[], saved: Set<string>, recent: Cu
   const seen = new Set(interests.map(e => e.id));
   const venues=new Set(interests.map(e=>e.place).filter(Boolean));
   const soon=addDays(today,3);
-  const pool = events.filter(e => (!!suggest(e,today,[],today)||!!firstDay(e,today)&&hoursOn(e,firstDay(e,today)).start===undefined) && (!hidden.length || !hidden.includes(slug(e)))).map(e => ({
-    e, score: (hoursOn(e,firstDay(e,today)).start===undefined?-12:0)+(weekends&&firstDay(e,range.date,range.until)?10:0)+(free&&e.free?4:0)+(seen.has(e.id) ? -20 : 0) + Math.min(8,(areas.get(e.district)||0)*4) + Math.min(7,(categories.get(e.category)||0)*3)
+  const pool = events.filter(e => (!!suggest(e,today,[],today,undefined,0,stay)||!!firstDay(e,today)&&hoursOn(e,firstDay(e,today)).start===undefined) && (!hidden.length || !hidden.includes(slug(e)))).map(e => ({
+    e, score: (boost.has(e.id)?9:0)+(hoursOn(e,firstDay(e,today)).start===undefined?-12:0)+(weekends&&firstDay(e,range.date,range.until)?10:0)+(free&&e.free?4:0)+(seen.has(e.id) ? -20 : 0) + Math.min(8,(areas.get(e.district)||0)*4) + Math.min(7,(categories.get(e.category)||0)*3)
       + (available(e,today) ? 3 : e.start<=today?-8:0) + Number(e.free) + Number(!!e.image)+(venues.has(e.place)?5:0)+(e.start>=today&&e.start<=soon?2:0)
   })).sort((a,b) => b.score-a.score || a.e.end.localeCompare(b.e.end) || a.e.id.localeCompare(b.e.id));
   if(translated)pool.sort((a,b)=>Number(!!translated.get(b.e.id)?.title)-Number(!!translated.get(a.e.id)?.title));
+  if(turn&&pool.length>1)pool.push(...pool.splice(0,turn%pool.length));
   const picks: CultureEvent[] = [];
   const enough=translated && pool.filter(p=>!seen.has(p.e.id)&&translated.get(p.e.id)?.title).length>=4;
   for (const {e} of pool) {
@@ -72,7 +73,7 @@ export function matchesTopic(e:CultureEvent,id:number,translations:TranslationMa
   case 2:return e.category==='exhibition'||/미술관|박물관/.test(text);
   case 3:return e.category==='performance'||/야간|저녁|데이트/.test(text);
   case 4:return /국악|전통|한옥|판소리|사물놀이/.test(text);
-  case 5:return !!translations.get(e.id)?.title;
+  case 5:return translationComplete(e,translations.get(e.id))&&!!e.place&&!!e.time;
   default:return true;
  }
 }
@@ -91,82 +92,96 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
   const visited=new Set(diary.filter(r=>r.date).map(r=>r.id));
   const favorites=diary.filter(r=>r.stars>=4);
   const pref=read('hiken:preferences');
-  const [area,cap,stay,turn]=Array.isArray(pref)?pref:[];
+  let [area,cap,stay,turn]=Array.isArray(pref)?pref:[];
   const rawFocus=Number(read('hiken:focus'));
-  const focusId=Number.isInteger(rawFocus)&&rawFocus>=0&&rawFocus<=5?rawFocus:0;
+  let focusId=Number.isInteger(rawFocus)&&rawFocus>=0&&rawFocus<=9?rawFocus:0;
   const savedTopic=Number(read('hiken:topic'));
-  const topic=Number.isInteger(savedTopic)&&savedTopic>0&&savedTopic<=(locale==='ko'?4:5)?savedTopic:0;
+  let topic=Number.isInteger(savedTopic)&&savedTopic>0&&savedTopic<=(locale==='ko'?4:5)?savedTopic:0;
   const omit=read('hiken:omit');
   const excluded=new Set<string>(Array.isArray(omit)?omit:[]);
-  const weekends=read('hiken:weekend')===true;
+  let weekends=read('hiken:weekend')===true;
   const weekendLabel={ko:'주말 우선',en:'Prefer weekends',ja:'週末優先',es:'Priorizar fines de semana'}[locale];
+  const featured=document.querySelector<HTMLElement>('[data-featured]')?.dataset.featured;
+  const stored=read('hiken:hidden');
+  const hidden=Array.isArray(stored)?stored.filter(k=>typeof k==='string').slice(0,100):[];
+  const similar=events.filter(e=>saved.has(e.id));
+  const range=weekend(today);
+  const eligible=events.filter(e=>e.id!==featured&&e.end>=today&&firstDay(e,today));
+  const candidates=()=>eligible.filter(e=>!hidden.includes(slug(e))&&!excluded.has(e.category)&&matchesTopic(e,topic,translations)&&wanted(e));
   if(!historyMode){
     const prefs=el('details','topics');
-    prefs.append(el('summary','',c.picks+' · '+topics[locale][topic]));
+    const apply=button('',()=>{
+      write('hiken:preferences',[area||'',cap||'',stay||'',0]);write('hiken:topic',topic);write('hiken:focus',focusId);
+      write('hiken:omit',[...excluded]);write('hiken:weekend',weekends);refresh();
+    },'primary apply-picks');
+    const preview=()=>apply.textContent={ko:'적용',en:'Apply',ja:'適用',es:'Aplicar'}[locale]+' · '+candidates().length;
+    const head=el('summary');prefs.append(head);
+    const buttons:HTMLButtonElement[]=[];
     topics[locale].slice(0,locale==='ko'?5:6).forEach((name,i)=>{
-      const b=button(name,()=>{write('hiken:topic',i);refresh();});
-      b.setAttribute('aria-pressed',String(i===topic));prefs.append(b);
+      const b=button(name,()=>{topic=i;buttons.forEach(n=>n.setAttribute('aria-pressed',String(n===b)));preview();});
+      b.setAttribute('aria-pressed',String(i===topic));buttons.push(b);prefs.append(b);
     });
     prefs.append(el('p','',topics[locale][6]));
     for(const key of ['performance','exhibition','festival'] as const){
       const b=button(messages[locale][key],()=>{
         if(excluded.has(key))excluded.delete(key);else excluded.add(key);
-        write('hiken:omit',[...excluded]);refresh();
+        b.setAttribute('aria-pressed',String(excluded.has(key)));preview();
       });
       b.setAttribute('aria-pressed',String(excluded.has(key)));prefs.append(b);
     }
-    const toggleWeekend=button(weekendLabel,()=>{write('hiken:weekend',!weekends);refresh();});
+    const toggleWeekend=button(weekendLabel,()=>{weekends=!weekends;toggleWeekend.setAttribute('aria-pressed',String(weekends));preview();});
     toggleWeekend.setAttribute('aria-pressed',String(weekends));
     prefs.append(toggleWeekend);
     const focus=el('select','pick-focus');
     focus.setAttribute('aria-label',c.picks);
     const options={
-      ko:['맞춤 추천','오늘 방문 가능','주말 무료','실내 추천','곧 시작','저장한 행사와 비슷한 행사'],
-      en:['For you','Today','Free this weekend','Indoors','Starting soon','Like your saved events'],
-      ja:['おすすめ','今日行ける','週末無料','屋内','まもなく開始','保存したイベントに似たもの'],
-      es:['Para ti','Hoy','Gratis el fin de semana','Interior','Próximamente','Como tus favoritos']
+      ko:['맞춤 추천','오늘 방문 가능','주말 무료','비 오는 날 · 실내','곧 시작','저장한 행사와 비슷한 행사','퇴근 후 · 오늘 18시 이후','부모님과 · 전통과 전시','이번 주 종료','무료 나들이'],
+      en:['For you','Today','Free this weekend','Rainy day · indoors','Starting soon','Like your saved events','Today after 6 pm','With parents · heritage and art','Ending this week','Free outings'],
+      ja:['おすすめ','今日行ける','週末無料','雨の日・屋内','まもなく開始','保存したイベントに似たもの','今日18時以降','親と楽しむ伝統・展示','今週終了','無料のお出かけ'],
+      es:['Para ti','Hoy','Gratis el fin de semana','Día de lluvia · interior','Próximamente','Como tus favoritos','Hoy desde las 18 h','Con padres · tradición y arte','Terminan esta semana','Planes gratis']
     }[locale];
     options.forEach((v,i)=>focus.append(new Option(v,String(i))));
     focus.selectedIndex=focusId;
-    focus.onchange=()=>{write('hiken:focus',focus.selectedIndex);refresh();};
+    focus.onchange=()=>{focusId=focus.selectedIndex;preview();};
     prefs.append(focus);
     const select=(name:string,options:string[],value:string,set:(v:string)=>void)=>{
       const s=el('select');s.setAttribute('aria-label',name);s.append(new Option(name,''));
       for(const v of options)s.append(new Option(v.endsWith('구')?districtName(v,locale):v,v));
-      s.value=value||'';s.onchange=()=>set(s.value);prefs.append(s);
+      s.value=value||'';s.onchange=()=>{set(s.value);preview();};prefs.append(s);return s;
     };
-    function save(a=area,c=cap,s=stay,n=0){write('hiken:preferences',[a||'',c||'',s||'',n]);refresh();}
-    select(messages[locale].district,[...new Set(events.map(e=>e.district).filter(Boolean))].sort(),area,v=>save(v));
-    select(messages[locale].fee,['0 KRW','10000 KRW','30000 KRW'],cap,v=>save(area,v));
-    select('min',['30 min','60 min','90 min','120 min'],stay,v=>save(area,cap,v));
-    prefs.append(button('↻ '+c.picks,()=>save(area,cap,stay,(Number(turn)||0)+1)));
-    section.append(prefs);
+
+    const district=select(messages[locale].district,[...new Set(events.map(e=>e.district).filter(Boolean))].sort(),area,v=>area=v);
+    select(messages[locale].fee,['0 KRW','10000 KRW','30000 KRW'],cap,v=>cap=v);
+    select({ko:'관람 시간',ja:'滞在時間',en:'Duration',es:'Duración'}[locale],['30 min','60 min','90 min','120 min'],stay,v=>stay=v);
+    head.textContent=[c.picks,topics[locale][topic],focusId?options[focusId]:'',area?district.selectedOptions[0]?.text:'',cap,stay].filter(Boolean).join(' · ');
+    const original=[area,cap,stay,(Number(turn)||0)+1];
+    prefs.append(apply,button({ko:'취소',en:'Cancel',ja:'取消',es:'Cancelar'}[locale],refresh,'cancel-picks'));
+    prefs.ontoggle=()=>{if(prefs.open)preview();};
+    section.append(prefs,button('↻ '+c.picks,()=>{write('hiken:preferences',original);refresh();},'rotate-picks'));
   }
   const list=el('div','shelf-list');
-  const stored=read('hiken:hidden');
-  const hidden=Array.isArray(stored)?stored.filter(k=>typeof k==='string').slice(0,100):[];
   const interests=[...recent,...events.filter(e=>saved.has(e.id))];
-  const free=prefersFree(interests),range=weekend(today);
+  const free=prefersFree(interests);
   const labels={ko:['숨기기','숨김 해제','관심 지역','관심 분야','일정 추천'],en:['Hide','Restore hidden','Your area','Your interest','By date'],ja:['非表示','非表示を解除','注目エリア','関心のある分野','日程順'],es:['Ocultar','Mostrar ocultos','Tu zona','Tu interés','Por fecha']}[locale]!;
-  const similar=events.filter(e=>saved.has(e.id));
   function wanted(e:CultureEvent){
     if(visited.has(slug(e))||area&&area!==e.district)return false;
     if(cap){const price=admission(e);if(!price||price.extra||price.max>parseInt(cap))return false;}
-    if(stay&&!suggest(e,today,[],today,undefined,0,parseInt(stay)))return false;
+    if(!suggest(e,today,[],today,undefined,0,parseInt(stay)||60)&&(stay||hoursOn(e,firstDay(e,today)).start!==undefined))return false;
     switch(focusId){
       case 1:return !!suggest(e,today,[],today,undefined,0,parseInt(stay)||60,today);
       case 2:return e.free&&!!suggest(e,range.date,[],today,undefined,0,parseInt(stay)||60,range.until);
       case 3:return /미술관|박물관|도서관|극장|공연장|전시실/.test(e.place)&&!/야외|광장/.test(e.place);
       case 4:return e.start>=today&&e.start<=addDays(today,7);
+      case 6:return !!suggest(e,today,[],today,undefined,1080,parseInt(stay)||60,today);
+      case 7:return matchesTopic(e,4,translations)||e.category==='exhibition';
+      case 8:return e.end<=addDays(today,(7-new Date(today).getUTCDay())%7);
+      case 9:return e.free;
       case 5:return !saved.has(e.id)&&similar.some(a=>a.category===e.category||a.place&&a.place===e.place);
       default:return true;
     }
   }
   const preferred=events.filter(e=>favorites.some(r=>r.category===e.category&&r.district===e.district));
-  const candidates=events.filter(e=>wanted(e)&&!excluded.has(e.category)&&matchesTopic(e,topic,translations));
-  const skip=candidates.length>8?candidates.filter((_,i)=>turn&&i%3===turn%3).map(slug):[];
-  const picks=historyMode?recent:recommend(candidates,saved,recent,today,[...hidden,...skip],locale==='ko'?undefined:translations,weekends);
-  if(!historyMode)picks.sort((a,b)=>Number(preferred.includes(b))-Number(preferred.includes(a)));
+  const picks=historyMode?recent:recommend(candidates(),saved,recent,today,[],locale==='ko'?undefined:translations,weekends,new Set(preferred.map(e=>e.id)),Number(turn)||0,parseInt(stay)||60);
   for(const e of picks){
     const item=button('',()=>open(e),'pick');item.setAttribute('aria-haspopup','dialog');
     const poster=el('span','pick-art',messages[locale][e.category]);

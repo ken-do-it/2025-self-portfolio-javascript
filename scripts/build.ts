@@ -11,7 +11,15 @@ await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
 await cp('public', 'dist', { recursive: true });
 await import('./icons.ts');
-const bundle = await build({ entryPoints: ['src/main.ts'], outdir: 'dist/assets', entryNames: '[name]-[hash]', splitting:true,chunkNames:'[name]-[hash]', metafile: true, charset:'utf8', bundle: true, minify: true, target: 'es2022', format: 'esm' });
+// Only internal, static class names. Never transform file paths, data keys or API fields.
+const classes='sr-only nav-active section-bar poster-art card-body detail-link calendar-bar calendar-grid hero-copy hero-cta feature-caption feature-label feature-button hero-lettering culture-stats detail-poster translate-button map-panel map-actions map-link quality-note headline-line translation-pending translation-status-grid end-badge district-name date-chip detail-actions detail-tools calendar-export shelf-list pick-art map-credit map-side map-list venue-count query-clear home-mode visit-note area-key more-places area-name filter-row filter-sheet plan-route route-row map-modes update-ready clear-data missing-art plan-detail course-out field-coverage reset-picks region-label map-legend map-thumb fold-list course-card all-day detail-jump card-plan venue-group swap-stop expand-radius journal-search art-zoom card-controls stay-length area-summary venue-focus diary-days journal-intro plan-from route-reason feature-time saved-tools stay-field visit-end event-pager card-notes compare-head lock-stop venue-only pending-events compare-table manage-venues compare-index best-price course-field list-options plan-day full-text expand-card source-label near-stops result-sort summary-source visit-guide'.split(' ');
+const tokens=new RegExp('(?<![\\w/-])('+classes.join('|')+')(?![\\w-])','g');
+const variables='green line surface ink muted paper jade accent-season season-ink accent curve genre radius small touch'.split(' ');
+const compact=(s:string)=>s.replace(tokens,key=>'_'+String.fromCharCode(65+classes.indexOf(key)%26)+(classes.indexOf(key)<26?'':Math.floor(classes.indexOf(key)/26)))
+ .replace(/--[a-z-]+/g,name=>variables.includes(name.slice(2))?'--'+variables.indexOf(name.slice(2)).toString(36):name);
+const bundle = await build({mangleProps:/^_(?:filters|view|sort|month|page|showEnded|personal|currentList|locale|translations|homeMode|historyMode|recent|events|error|loading|partial|updated|stale|offline|translationUnavailable)$/,plugins:[{name:'internal-classes',setup(ctx){
+ ctx.onLoad({filter:/\.ts$/},async ({path})=>({contents:compact(await readFile(path,'utf8')),loader:'ts'}));
+}}],entryPoints: ['src/main.ts'], outdir: 'dist/assets', entryNames: '[name]-[hash]', splitting:true,chunkNames:'[name]-[hash]', metafile: true, charset:'utf8', bundle: true, minify: true, target: 'es2022', format: 'esm' });
 // Compress only generated modules. Keep all public names and browser APIs intact.
 for(const file of Object.keys(bundle.metafile.outputs)){
  const result=await minify(await readFile(file,'utf8'),{module:true,compress:{passes:2}});
@@ -20,7 +28,7 @@ for(const file of Object.keys(bundle.metafile.outputs)){
 }
 const js = '/' + Object.keys(bundle.metafile.outputs).find(file => file.includes('/main-') && file.endsWith('.js'))!.replace(/^dist\//, '');
 const rawCss = Buffer.concat(await Promise.all(['public/style.css','src/explore.css'].map(file=>readFile(file))));
-const css=Buffer.from(compressCSS(rawCss.toString()).css);
+const css=Buffer.from(compressCSS(compact(rawCss.toString())).css);
 const cssUrl = `/assets/style-${createHash('sha256').update(css).digest('hex').slice(0, 12)}.css`;
 await writeFile(`dist${cssUrl}`, css);
 await rm('dist/style.css');

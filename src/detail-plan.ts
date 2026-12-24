@@ -1,3 +1,4 @@
+import {durationLabel,formatEventDate} from './format.ts';
 import {seoulToday} from './events.ts';
 import {visitLength,selectVisit,slots,overlaps,parseVisits,suggest as suggestVisit,key as visitKey} from './visits.ts';
 import {status,hourLabels,clock,available as isOpenDay,hoursOn,minutes,seoulMinute} from './hours.ts';
@@ -18,7 +19,7 @@ export function attachPlan(dialog:HTMLDialogElement,event:CultureEvent,date:stri
     const url=new URL(location.href);
     const length=el('select','stay-length');
     const initial=visitLength(url.searchParams.get('duration')||String(preferredLength));
-    for(const n of [...new Set([15,30,45,60,90,120,initial])].sort((a,b)=>a-b))length.append(new Option(n+({ko:'분',ja:'分',en:' min',es:' min'}[locale]),String(n)));
+    for(const n of [...new Set([15,30,45,60,90,120,initial])].sort((a,b)=>a-b))length.append(new Option(durationLabel(n,locale),String(n)));
     length.setAttribute('aria-label',{ko:'관람 예정 시간',ja:'滞在時間',en:'Visit length',es:'Duración'}[locale]);
     length.value=String(initial);
     length.append(new Option({ko:'직접 입력',en:'Custom',ja:'直接入力',es:'Personalizar'}[locale],'custom'));
@@ -29,8 +30,8 @@ export function attachPlan(dialog:HTMLDialogElement,event:CultureEvent,date:stri
     day.type='date';day.max=event.end;time.type='time';
     day.setAttribute('aria-label',messages[locale].date);
     for(const control of [time,sessions])control.setAttribute('aria-label',add+' KST');
-    const later={ko:'선택일에 60분 관람이 어려워 다음 가능일을 제안합니다.',en:'Showing the next available 60-minute visit.',ja:'次の60分枠を表示します。',es:'Se propone la siguiente visita de 60 minutos.'}[locale];
-    const unavailable={ko:'관람 가능한 60분 시간을 선택하세요.',en:'Choose an available 60-minute slot.',ja:'60分の空き時間を選んでください。',es:'Elige una franja disponible de 60 minutos.'}[locale];
+    const later=()=>({ko:'선택일에 60분 관람이 어려워 다음 가능일을 제안합니다.',en:'Showing the next available 60-minute visit.',ja:'次の60分枠を表示します。',es:'Se propone la siguiente visita de 60 minutos.'}[locale]).replace('60',String(duration()));
+    const unavailable=()=>({ko:'관람 가능한 60분 시간을 선택하세요.',en:'Choose an available 60-minute slot.',ja:'60分の空き時間を選んでください。',es:'Elige una franja disponible de 60 minutos.'}[locale]).replace('60',String(duration()));
     const conflict={ko:'기존 일정과 겹칩니다. 추가할까요?',en:'Overlaps another visit. Add anyway?',ja:'他の予定と重なります。追加しますか？',es:'Se solapa con otra visita. ¿Añadir de todos modos?'}[locale];
     const value=()=>minutes(time.value)<after?undefined:selectVisit(event,day.value,time.value,undefined,undefined,duration());
     const alternate=button('',()=>{choose(alternate.dataset.day!);},'next-visit');
@@ -51,14 +52,14 @@ export function attachPlan(dialog:HTMLDialogElement,event:CultureEvent,date:stri
       const state=date===today?labels[status(event,date)]:!isOpenDay(event,date)?labels.closed:h.start===undefined?labels.check:'';
       const last={ko:'입장 마감',en:'Last entry',ja:'最終入場',es:'Última entrada'}[locale];
       const times=[state,h.start!==undefined?clock(h.start)+(h.end?'–'+clock(h.end):''):'',h.cutoff?last+' '+clock(h.cutoff):'',h.booking?labels.book:'',h.holiday?labels.holiday:''];
-      guide.replaceChildren(el('strong','',date+' · '+times.filter(Boolean).join(' · ')));
+      guide.replaceChildren(el('strong','',formatEventDate(date,locale,{month:'short',day:'numeric'})+' · '+times.filter(Boolean).join(' · ')));
       if(h.start===undefined||!isOpenDay(event,date))return;
       if(h.end===undefined&&!h.ends.size)return;
       const base=Math.max(after,date===today?seoulMinute():0);
       const choices=el('div','choices');
       for(const n of [30,60,90,120]){
         const slot=slots(event,date,date,base,n)[0];
-        const option=button((slot?'✓ ':'× ')+n+' min',()=>{
+        const option=button((slot?'✓ ':'× ')+durationLabel(n,locale),()=>{
           fold.open=true;length.value=String(n);custom.hidden=true;choose(date,slot?.time);time.focus();
         });
         option.disabled=!slot;choices.append(option);
@@ -74,14 +75,14 @@ export function attachPlan(dialog:HTMLDialogElement,event:CultureEvent,date:stri
       const v=value(),exists=v&&parseVisits(read(visitKey)).some(row=>row.date===v.date&&row.id===v.id&&row.time===v.time);
       btn.disabled=!v||!!exists;
       btn.textContent=storageFailed?messages[locale].storage:v?(exists?done:add)+' · '+v.date+' '+v.time:check;
-      message.textContent=v?[note,hoursOn(event,v.date).start===undefined?check:''].filter(Boolean).join(' · '):unavailable;
+      message.textContent=v?[note,hoursOn(event,v.date).start===undefined?check:''].filter(Boolean).join(' · '):unavailable();
       const unknown=isOpenDay(event,day.value)&&hoursOn(event,day.value).start===undefined;
       const none=!v&&!slots(event,day.value,day.value,Math.max(after,day.value===seoulToday()?seoulMinute():0),duration()).length;
       if(none&&!unknown){
         message.textContent={ko:'선택한 날짜에 남은 관람 시간이 없습니다.',en:'No remaining slot on this date.',ja:'この日の空き時間はありません。',es:'No quedan horarios para esta fecha.'}[locale];
       }else if(unknown){
         message.textContent={ko:'공식 일정을 확인하고 시간을 직접 입력하세요. 임시 일정으로 저장됩니다.',en:'Check the official hours. Enter a tentative time manually.',ja:'公式情報を確認し、仮の時刻を入力してください。',es:'Consulta el horario oficial e indica una hora provisional.'}[locale];
-      }else message.textContent=message.textContent.replace('60',String(duration()));
+      }
       sessions.hidden=!sessions.options.length||time.hidden===false;
       if(!v&&!unknown&&none)time.hidden=true;
       btn.hidden=none&&!unknown;
@@ -111,7 +112,7 @@ export function attachPlan(dialog:HTMLDialogElement,event:CultureEvent,date:stri
       const requested=day.value||date;
       if(isOpenDay(event,requested)&&hoursOn(event,requested).start===undefined){choose(requested,time.value||url.searchParams.get('time')||'');return;}
       const next=suggestVisit(event,requested,[],undefined,undefined,after,duration(),until);
-      choose(next?.date||requested,next?.date===requested?time.value||url.searchParams.get('time')||next.time:next?.time||'',next&&next.date!==requested?later:'');
+      choose(next?.date||requested,next?.date===requested?time.value||url.searchParams.get('time')||next.time:next?.time||'',next&&next.date!==requested?later():'');
     }
     day.onchange=()=>{if(day.value)choose(day.value);else {time.value='';paint();}};
     time.onchange=()=>paint();sessions.onchange=()=>{time.value=sessions.value;paint();};

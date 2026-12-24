@@ -1,4 +1,4 @@
-import {expense} from './budget.ts';
+import {expense,estimate} from './budget.ts';
 import {validateBudgets} from './journal.ts';
 import {saveImage} from './plan-export.ts';
 import {minutes,seoulMinute} from './hours.ts';
@@ -9,7 +9,7 @@ import {districtName} from './districts.ts';
 import {messages,type Locale} from './i18n.ts';
 import {read,write,storageFailed} from './preferences.ts';
 import {slug} from './share.ts';
-import {parseVisits,key} from './visits.ts';
+import {parseVisits,key,pauseID} from './visits.ts';
 import {displayEvent,type TranslationMap} from './translations.ts';
 const copy={
  ko:['나의 문화생활','방문일','별점','한 줄 감상','폴더','기록 저장','기록 삭제','방문 완료','다음 일정','3일 내 종료','전체 백업 · 개인 메모 포함','백업 복원','현재 브라우저의 기록과 설정을 백업 내용으로 교체할까요?','파일 또는 저장 공간을 확인하세요.','이 브라우저에만 저장됩니다.','기록할 행사 선택'],
@@ -64,6 +64,14 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    if(budgets)try{
      validateBudgets(budgets);
      const days=Object.entries(budgets).filter(([d])=>d.startsWith(month)).sort();
+     if(days.length){
+       let min=0,max=0,unknown=false;
+       for(const [day,v] of days){
+         const rows=visits.filter(p=>p.date===day&&p.id!==pauseID).map(p=>index.get(p.id));
+         const {flag,sum}=estimate(rows,v);min+=sum('min');max+=sum('max');unknown||=!!flag;
+       }
+       body.append(el('p','',({ko:'계획 예산',ja:'予算',en:'Planned',es:'Previsto'}[lang])+' · '+min.toLocaleString(lang)+(min===max?'':'–'+max.toLocaleString(lang))+' KRW'+(unknown?' + ?':'')));
+     }
      if(days.length)body.append(button({ko:'일별 실제 지출',ja:'日別実費',en:'Daily spend',es:'Gasto diario'}[lang]+' · '+days.reduce((s,[,v])=>s+(expense(v)??0),0).toLocaleString(lang)+' KRW ↓ CSV',()=>{
        const csv=['Date,Actual KRW,Tickets,Meals,Transit,Other',...days.map(([d,v])=>[d,expense(v),v[8],v[9],v[10],v[11]].join(','))].join('\r\n');
        const a=el('a');a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv'}));a.download='hiken-'+month+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
@@ -155,8 +163,33 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
      const dashboard=el('details','diary-stats');
      dashboard.append(el('summary','',stats));
      const ratings=matches.filter(r=>r.stars);
-     const districts=new Set(matches.map(r=>r.district).filter(Boolean));
+     const districts=new Set(matches.filter(r=>r.date).map(r=>r.district).filter(Boolean));
      dashboard.append(el('p','',[total+' '+matches.filter(r=>r.date).length,messages[lang].district+' '+districts.size,'★ '+(ratings.length?(ratings.reduce((n,r)=>n+r.stars,0)/ratings.length).toFixed(1):'—')].join(' · ')));
+     const venues=new Map<string,number>();
+     let free=0,known=0;
+     for(const row of matches){
+       const e=index.get(row.id);if(!row.date||!e)continue;
+       known++;if(e.free)free++;
+       const place=displayEvent(e,tr.get(e.id)).place;
+       if(place)venues.set(place,(venues.get(place)||0)+1);
+     }
+     const top=[...venues].sort((a,b)=>b[1]-a[1])[0];
+     if(known)dashboard.append(el('p','',messages[lang].free+' '+free+'/'+known+(top?' · '+top[0]+' × '+top[1]:'')));
+     if(districts.size)dashboard.ontoggle=async()=>{
+       if(!dashboard.open||dashboard.querySelector('svg'))return;
+       try{
+         const {boundaries}=await import('./boundaries.ts');
+         if(!dashboard.isConnected||dashboard.querySelector('svg'))return;
+         const ns='http://www.w3.org/2000/svg',map=document.createElementNS(ns,'svg');
+         map.setAttribute('viewBox','0 0 700 620');map.setAttribute('role','img');
+         map.setAttribute('aria-label',[...districts].map(k=>districtName(k,lang)).join(', '));
+         for(const [k,b] of Object.entries(boundaries)){
+           const path=document.createElementNS(ns,'path');path.setAttribute('d',b.d);
+           path.setAttribute('fill',districts.has(k)?'var(--green)':'var(--line)');path.setAttribute('stroke','var(--surface)');map.append(path);
+         }
+         dashboard.append(map);
+       }catch{/* District totals remain available offline. */}
+     };
      const totals=new Map<string,number>();
      for(const row of matches)if(row.date&&row.spent!==undefined){
        const key=row.date.slice(0,7);totals.set(key,(totals.get(key)||0)+row.spent);
@@ -164,7 +197,7 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
      for(const [period,value] of [...totals].sort().reverse())dashboard.append(el('p','',period+' · '+value.toLocaleString(lang)+' KRW'));
      body.append(dashboard);
      const sum=matches.reduce((s,r)=>s+(r.spent||0),0);
-     body.append(el('strong','expense',cost+' · '+sum.toLocaleString(lang)+' KRW'));
+     body.append(el('strong','expense',visited+' · '+cost+' · '+sum.toLocaleString(lang)+' KRW'));
      const days=el('div','diary-days');
      if(month.length===7)for(const date of [...new Set(matches.map(r=>r.date))].sort()){
        days.append(button(date.slice(-2),()=>{body.querySelector<HTMLElement>('[data-date="'+date+'"]')?.focus();}));

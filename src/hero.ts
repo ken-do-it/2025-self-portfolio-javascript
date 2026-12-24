@@ -22,6 +22,7 @@ export function buildHero(hero:HTMLElement,copy:HTMLElement,explore:HTMLButtonEl
   const featured = pool.filter(e => e.image && e.start >= today && available(e,e.start)).sort((a, b) => a.start.localeCompare(b.start))[0] || pool.find(e => e.image && available(e,today));
   const graphic = el('div', 'hero-feature');
   if (featured) {
+    graphic.dataset.featured=featured.id;
     const img = el('img'); img.src = safeUrl(featured.image, true); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.fetchPriority = 'high'; img.loading='eager'; img.addEventListener('error', () => img.remove());
     const featuredTitle = el('h2', '', displayEvent(featured, translations.get(featured.id)).title); featuredTitle.lang = translations.get(featured.id)?.title !== undefined ? locale : 'ko';
     const caption = el('div', 'feature-caption'); caption.append(el('span', 'feature-label', x().featured), featuredTitle, el('p', '', `${districtName(featured.district,locale)} · ${formatted(featured.start)}`), button(`${t().detail} ↗`, () => showDetail(featured), 'feature-button'));

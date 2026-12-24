@@ -10,13 +10,16 @@ import { pathFor,slug } from './share.ts';
 import { districtName } from './districts.ts';
 import { safeUrl, seoulToday } from './events.ts';
 import { displayEvent, translationCopy } from './translations.ts';
-import { formatEventDate } from './format.ts';
+import { period,formatEventDate } from './format.ts';
+const measures=new WeakMap<Element,()=>void>();
+let observer:ResizeObserver|undefined;
+export function clearCardObservers(){observer?.disconnect();}
 export function eventCard(e: CultureEvent, locale: Locale, translations: TranslationMap, saved: Set<string>,
-  bookmark: (e: CultureEvent, b: HTMLButtonElement) => void, showDetail: (e: CultureEvent) => void,selected=seoulToday(),visited=false,after=0,until=e.end,stay=60) {
-  const t = () => messages[locale], formatted = (key:string) => formatEventDate(key, locale);
+  bookmark: (e: CultureEvent, b: HTMLButtonElement) => void, showDetail: (e: CultureEvent,stay?:number,plan?:boolean) => void,selected=seoulToday(),visited=false,after=0,until=e.end,stay=60) {
+  const t = () => messages[locale];
   const shortDate=(value:string)=>formatEventDate(value,locale,{month:'short',day:'numeric'});
   const sameYear=e.start.slice(0,4)===e.end.slice(0,4)&&e.start.slice(0,4)===seoulToday().slice(0,4);
-  const printDate=sameYear?shortDate:formatted;
+
   const fields = translations.get(e.id), display = displayEvent(e, fields);
   const article = el('article', `event-card ${e.category}`); const poster = el('div', 'poster');
   const art = el('div', 'poster-art'); art.setAttribute('aria-hidden', 'true'); art.append(el('span', '', 'SEOUL'), el('strong', '', e.category === 'exhibition' ? '展' : e.category === 'performance' ? '音' : '遊'), el('span', '', 'CULTURE & EVERYDAY')); poster.append(art);
@@ -27,7 +30,7 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   const body = el('div', 'card-body'); const badges = el('div', 'badges'); badges.append(el('span', 'badge', t()[e.category])); badges.append(el('span',e.free?'badge free':'badge paid',feeText(e,locale)));
   const title = el('h3', '', display.title); title.lang = fields?.title !== undefined ? locale : 'ko'; const venue = el('p', 'venue', display.place); venue.lang = fields?.place !== undefined ? locale : 'ko';
   if (locale !== 'ko' && fields?.title === undefined) badges.append(el('span', 'translation-pending', translationCopy[locale].pending));
-  body.append(badges, title, el('p', 'dates', e.start === e.end ? printDate(e.start) : `${printDate(e.start)} — ${printDate(e.end)}`), venue, button(`${t().detail} ↗`, () => showDetail(e), 'detail-link'));
+  body.append(badges, title, el('p', 'dates', period(e.start,e.end,locale,sameYear)), venue, button(`${t().detail} ↗`, () => showDetail(e), 'detail-link'));
   const days = Math.round((Date.parse(e.end) - Date.parse(seoulToday())) / 86400000);
   const state = days < 0 ? {ko:'종료',en:'Ended',ja:'終了',es:'Finalizado'}[locale]
     : days === 0 ? {ko:'오늘 종료',en:'Ends today',ja:'本日終了',es:'Último día'}[locale]
@@ -65,7 +68,9 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
     toggle.setAttribute('aria-label',{ko:'제목과 장소 전체 보기',en:'Full title and venue',ja:'タイトルと会場の全文',es:'Título y lugar completos'}[locale]);
     toggle.hidden=true;venue.after(toggle);
     const measure=()=>{toggle.hidden=!article.classList.contains('full-text')&&![link,venue,...body.querySelectorAll('.organizer')].some(n=>n.scrollHeight>n.clientHeight+1);};
-    new ResizeObserver(()=>requestAnimationFrame(measure)).observe(body);
+    measures.set(body,measure);
+    observer??=new ResizeObserver(rows=>requestAnimationFrame(()=>{for(const r of rows)if(r.target.isConnected)measures.get(r.target)?.();}));
+    observer.observe(body);
   }
   if(visited)badges.append(el('span','badge',{ko:'방문 완료',en:'Visited',ja:'訪問済み',es:'Visitado'}[locale]));
   if(badges.children.length>3){const detail=Array.from(badges.children).slice(3);for(const node of detail)node.remove();venue.after(el('small','card-notes',detail.map(n=>n.textContent).join(' · ')));}
@@ -73,9 +78,7 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   if(visit){
     const label={ko:'방문 계획',en:'Plan visit',ja:'訪問予定',es:'Planificar'}[locale];
     const planButton=button(label+' · '+shortDate(visit.date)+' '+visit.time+'–'+clock(minutes(visit.time)+stay)+(minutes(visit.time)+stay>=1440?' (+1)':''),()=>{
-      showDetail(e);
-      const picker=document.querySelector<HTMLInputElement>('dialog[open] .visit-picker input');
-      picker?.focus();picker?.scrollIntoView({block:'center'});
+      showDetail(e,stay,true);
     },'card-plan');
     planButton.addEventListener('refresh-time',()=>{
       const next=suggest(e,selected,[],undefined,undefined,after,stay,until);

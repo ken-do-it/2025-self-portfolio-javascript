@@ -33,21 +33,14 @@ export function budget(date:string,rows:(CultureEvent|undefined)[],lang:Locale){
    if(!inputs[5]!.disabled)manualTotal=inputs[5]!.value;
    inputs[5]!.value=manualTotal;
    const values=inputs.map(n=>n.value===''?null:Number(n.value));
-   const [people,manual,food,transport,misc,,kids,youth]=values;
+
    const actual=expense(values);
    inputs[5]!.disabled=values.slice(8).some(n=>n!==null);
    if(inputs[5]!.disabled)inputs[5]!.value=String(actual);else inputs[5]!.value=String(values[5]??'');
 
-   const other=Number(food)+Number(transport)+Number(misc);
-   const fees=rows.map(e=>e&&admission(e));
-   const group=(i:number,adult:boolean|null,k:'min'|'max')=>{
-     const raw=rows[i]?.fee?.replaceAll(',','');
-     const amount=raw?.match(adult===null?/(?:청소년|학생)\s*[:：]?\s*(\d+)\s*원/:adult?/(?:성인|일반)\s*[:：]?\s*(\d+)\s*원/ : /(?:어린이|아동)\s*[:：]?\s*(\d+)\s*원/);
-     return fees[i]&&amount?Number(amount[1]):fees[i]?.[k]||0;
-   };
-   const sum=(k:'min'|'max')=>other+(manual??fees.reduce((a,_,i)=>a+Number(people)*group(i,true,k)+Number(kids)*group(i,false,k)+Number(youth)*group(i,null,k),0));
+   const {sum,flag}=estimate(rows,values);
    const range=(a:number,b:number)=>a.toLocaleString(lang)+(a===b?'':' – '+b.toLocaleString(lang))+' KRW';
-   const flag=manual==null&&fees.some(f=>!f||f.extra)?' + ?':'';
+
    summary.textContent=title+' · '+range(sum('min'),sum('max'))+flag;
    result.textContent=actual==null?'':fields[6]+' · '+range(actual-sum('max'),actual-sum('min'))+(flag?' (?)':'');
    if(save){
@@ -57,4 +50,17 @@ export function budget(date:string,rows:(CultureEvent|undefined)[],lang:Locale){
  }
  for(const i of [0,7,6,1,2,3,4,8,9,10,11,5])box.append(inputs[i]!.parentElement!);
  box.append(result);refresh();return box;
+}
+
+export function estimate(rows:(CultureEvent|undefined)[],values:(number|null)[]){
+   const [people,manual,food,transport,misc,,kids,youth]=values;
+   const other=Number(food)+Number(transport)+Number(misc);
+   const fees=rows.map(e=>e&&admission(e));
+   const group=(i:number,adult:boolean|null,k:'min'|'max')=>{
+     const raw=rows[i]?.fee?.replaceAll(',','');
+     const amount=raw?.match(adult===null?/(?:청소년|학생)\s*[:：]?\s*(\d+)\s*원/:adult?/(?:성인|일반)\s*[:：]?\s*(\d+)\s*원/ : /(?:어린이|아동)\s*[:：]?\s*(\d+)\s*원/);
+     return fees[i]&&amount?Number(amount[1]):fees[i]?.[k]||0;
+   };
+   const sum=(k:'min'|'max')=>other+(manual??fees.reduce((a,_,i)=>a+Number(people)*group(i,true,k)+Number(kids)*group(i,false,k)+Number(youth)*group(i,null,k),0));
+ return {sum,flag:manual==null&&fees.some(f=>!f||f.extra)?' + ?':''};
 }

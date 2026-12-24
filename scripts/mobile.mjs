@@ -34,6 +34,9 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         assert.equal(await first('.dock [aria-current]').textContent(),({ko:'홈',ja:'ホーム',es:'Inicio',en:'Home'})[lang]);
         if(lang!=='ko')assert.equal(await first('.pick strong').getAttribute('lang'),lang);
         await click('.topics summary');await click('.topics button');
+        await first('.topics select').selectOption({index:6});await visible('.apply-picks');await click('.cancel-picks');
+        await click('.topics summary');assert.equal(await first('.topics select').inputValue(),'0');await click('.apply-picks');
+        assert.notEqual(await first('.pick strong').textContent(),await first('.hero-feature h2').textContent());
         if(width<700){
           const gap=await p.evaluate(()=>document.querySelector('.shelf').getBoundingClientRect().top-Math.max(...Array.from(document.querySelectorAll('.hero .quick,.hero-feature')).map(n=>n.getBoundingClientRect().bottom)));
           assert.ok(gap<80,'gap '+gap);
@@ -89,6 +92,10 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         const search=first('input[type=search]');
         await search.fill({ko:'전시 90분',en:'exhibition 90 minutes',ja:'展示 90分',es:'exposición 90 minutos'}[lang]);
         await click('.search button');await visible('.event-card');assert.equal(await first('.stay-filter').inputValue(),'90');await fit();
+        if(await first('.event-card button').count()&&await p.locator('.event-card button').filter({hasText:/訪問予定|방문 계획|Plan visit|Planificar/}).count()){
+          await p.locator('.event-card button').filter({hasText:/訪問予定|방문 계획|Plan visit|Planificar/}).first().click();
+          await visible('.visit-picker');await click('.detail-dialog .close');await p.waitForURL(u=>!u.pathname.startsWith('/events/'),{waitUntil:'commit'});
+        }
         const count90=await first('.result-count').innerText();
         await search.fill({ko:'전시1시간 반',en:'exhibition an hour and a half',ja:'展示1時間半',es:'exposición una hora y media'}[lang]);
         await click('.search button');assert.equal(await first('.stay-filter').inputValue(),'90');
