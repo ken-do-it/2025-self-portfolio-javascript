@@ -38,6 +38,7 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
    if(snapshot!==JSON.stringify(read(key))){alert(conflictText[lang]);return false;}
    if(!write(key,visits)){visits=parseVisits(read(key));alert(messages[lang].storage);draw();return false;}snapshot=JSON.stringify(visits);return true;
  }
+ const locked=new Set<Visit>();
  const stack=visitHistory(visits);
  const back=button(undo,()=>{visits=stack.undo();persist();},'undo');
  const forward=button({ko:'다시 실행',en:'Redo',ja:'やり直す',es:'Rehacer'}[lang],()=>{visits=stack.redo();persist();},'redo');
@@ -124,11 +125,14 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
       const rows=visits.filter(a=>a.date===v.date&&a.id!==pauseID).map(a=>index.get(a.id));
       day.append(summary,el('p','',costLabel(rows,lang)),budget(v.date,rows,lang));box.append(day);
       const stops=visits.filter(s=>s.date===v.date&&index.has(s.id)).sort((a,b)=>a.time.localeCompare(b.time));
-      if(stops.length>2&&!visits.some(s=>s.date===v.date&&!index.has(s.id))){
+      const km=routeKm(stops,index);
+      const pauses=visits.filter(s=>s.date===v.date&&s.id===pauseID);
+      day.append(el('small','',time+' · '+stops.reduce((n,s)=>n+(s.duration??60),0)+' min'+(Number.isFinite(km)&&stops.length>1?' · '+km.toFixed(1)+' km ≈ '+Math.ceil(km*15)+' min 🚶':'')));
+      if(stops.length>2&&!rows.includes(undefined)){
         const optimize=button({ko:'이동 거리 줄이기',ja:'移動距離を短縮',en:'Shorten route',es:'Acortar ruta'}[lang],()=>{
-          const next=shorter(stops,index);
-          if(!next){optimize.disabled=true;optimize.textContent={ko:'더 짧은 경로 없음',ja:'短縮候補なし',en:'No shorter option',es:'Sin ruta más corta'}[lang];return;}
-          if(confirm(next.map(s=>s.time+' · '+displayEvent(index.get(s.id)!,translations.get(index.get(s.id)!.id)).title).join('\n'))){
+          const next=shorter(stops,index,pauses,locked);
+          if(!next){alert({ko:'더 짧은 경로 없음',ja:'短縮候補なし',en:'No shorter option',es:'Sin ruta más corta'}[lang]);return;}
+          if(confirm(km.toFixed(2)+' → '+routeKm(next,index).toFixed(2)+' km\n'+next.map(s=>s.time+' · '+displayEvent(index.get(s.id)!,translations.get(index.get(s.id)!.id)).title).join('\n'))){
             stops.forEach((s,n)=>{s.id=next[n]!.id;s.note=next[n]!.note;s.duration=next[n]!.duration;});visits.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));update();
           }
         },'shorten');
@@ -138,9 +142,18 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
     const e=index.get(v.id), row=el('article','visit');
     const d=el('input');d.type='date';d.value=v.date;d.required=true;
     const h=el('input');h.type='time';h.value=v.time;h.required=true;
-    d.onchange=()=>{if(dateKey(d.value)&&d.value.length===10){if(!visits.some(a=>a!==v&&sameVisit(a,{...v,date:d.value})))v.date=d.value;update();}else d.value=v.date;};
+    d.onchange=()=>{if(dateKey(d.value)&&d.value.length===10){if(!visits.some(a=>a!==v&&sameVisit(a,{...v,date:d.value}))){
+      const prefix='hiken:budget:',old=read(prefix+v.date),target=prefix+d.value;
+      if(Array.isArray(old)&&!visits.some(a=>a!==v&&a.date===v.date)&&!read(target)&&confirm({ko:'새 날짜로 예산을 복사할까요? 기존 기록은 유지됩니다.',ja:'元の記録を残して予算をコピーしますか？',en:'Copy budget and keep original?',es:'¿Copiar el presupuesto y conservar el original?'}[lang])&&!read(target)&&!write(target,old))alert(messages[lang].storage);
+      v.date=d.value;
+    }update();}else d.value=v.date;};
     h.onchange=()=>{if(h.value.length===5){if(!visits.some(a=>a!==v&&sameVisit(a,{...v,time:h.value})))v.time=h.value;update();}else h.value=v.time;};
     row.append(el('strong','',e?displayEvent(e,translations.get(e.id)).title:v.id===pauseID?pause:missing),label(messages[lang].date,d),label(time,h));
+    if(e&&visits.filter(a=>a.date===v.date&&index.has(a.id)).length>2){
+      const lock=el('input');lock.type='checkbox';lock.checked=locked.has(v);
+      lock.onchange=()=>{if(lock.checked)locked.add(v);else locked.delete(v);};
+      const pin=label({ko:'경로 최적화 시 고정',ja:'経路短縮時に固定',en:'Lock when optimizing',es:'Fijar al optimizar'}[lang],lock);pin.firstElementChild!.className='';row.append(pin);
+    }
     row.draggable=true;
     row.ondragstart=()=>{drag=i;};
     row.ondragover=ev=>ev.preventDefault();
@@ -175,6 +188,11 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
     if(e&&previous&&visits[i-1]?.date===v.date&&Number.isFinite(distance(e,previous))){
       const prev=visits[i-1]!,gap=minutes(v.time)-minutes(prev.time)-(prev.duration??60);
       const km=distance(e,previous),walk=Math.ceil(km*15);
+      if(gap>=walk+30&&visits.length<30&&v.date>=today){
+        const start=minutes(prev.time)+(prev.duration??60)+walk;
+        const rest={id:pauseID,date:v.date,time:clock(start),duration:30};
+        if(start<1440&&(v.date>today||start>=seoulMinute())&&!visits.some(u=>overlaps(u,rest)))row.append(button('+ '+pause+' '+rest.time+' · 30 min',()=>{visits.splice(i,0,rest);update();},'gap-break'));
+      }
       row.append(el('small',gap<walk?'warning':'',km.toFixed(1)+' km · '+{ko:'직선 기준 도보 추정',en:'Straight-line walk estimate',ja:'直線距離での徒歩目安',es:'A pie en línea recta'}[lang]+' ≈ '+walk+' min / '+gap+' min'));
     }
     const entry=v.id===pauseID?{id:pauseID,title:pause,place:'',start:v.date,end:v.date,category:'festival' as const,free:true,district:'',fee:'',audience:'',url:'',image:''}:e;
@@ -254,13 +272,16 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
  draw();return box;
 }
 
-export function shorter(rows:Visit[],index:Map<string,CultureEvent>){
- const length=(list:Visit[])=>list.slice(1).reduce((sum,row,i)=>sum+distance(index.get(list[i]!.id)!,index.get(row.id)!),0);
- let best=length(rows),choice:Visit[]|undefined;
+function routeKm(list:Visit[],index:Map<string,CultureEvent>){
+ return list.slice(1).reduce((sum,row,i)=>sum+distance(index.get(list[i]!.id)!,index.get(row.id)!),0);
+}
+export function shorter(rows:Visit[],index:Map<string,CultureEvent>,pauses:Visit[]=[],locked=new Set<Visit>()){
+ let best=routeKm(rows,index),choice:Visit[]|undefined;
  for(let i=1;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){
    const list=rows.slice(),a=rows[i]!,b=rows[j]!;
    list[i]={...b,time:a.time};list[j]={...a,time:b.time};
-   const km=length(list);
+   if(locked.has(a)||locked.has(b)||pauses.some(p=>list.some(v=>overlaps(v,p))))continue;
+   const km=routeKm(list,index);
    if(hoursOn(index.get(a.id)!,a.date).start===undefined||hoursOn(index.get(b.id)!,b.date).start===undefined)continue;
    if(km>=best||!Number.isFinite(km)||list.some(v=>!fits(index.get(v.id)!,v)||list.some(u=>overlaps(u,v))))continue;
    best=km;choice=list;

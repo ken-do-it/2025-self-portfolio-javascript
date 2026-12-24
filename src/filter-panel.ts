@@ -52,7 +52,16 @@ export function filterPanel(lang:Locale,filters:Filters,tools:HTMLElement,count:
     });
     b.dataset.area=key;b.setAttribute('aria-pressed',String(draft.areas.includes(key)));regions.append(b);
   }
-  dialog.replaceChildren(button(t.close+' ×',()=>dialog.close(),'close'),el('h2','',name),dates,opts,el('h3','',t.district),regions,submit);sync();
+  const genres=el('div','choices genres');
+  for(const category of ['all','exhibition','performance','festival'] as const){
+    const choice=button(t[category],()=>{
+      draft.category=category;
+      for(const other of genres.children)other.setAttribute('aria-pressed',String(other===choice));
+      sync();
+    });
+    choice.setAttribute('aria-pressed',String(draft.category===category));genres.append(choice);
+  }
+  dialog.replaceChildren(button(t.close+' ×',()=>dialog.close(),'close'),el('h2','',name),genres,dates,opts,el('h3','',t.district),regions,submit);sync();
  }
  for(const key of [...(filters.areas||[]),filters.district].filter(Boolean)){
    chips.append(button(districtName(key,lang)+' ×',()=>apply({...filters,district:filters.district===key?'':filters.district,areas:filters.areas?.filter(a=>a!==key)})));
@@ -60,5 +69,6 @@ export function filterPanel(lang:Locale,filters:Filters,tools:HTMLElement,count:
  for(const [key,text] of [['free',t.free],['paid',paid],['open',open],['walk',walk],['translated',translated]] as const){
    if(filters[key])chips.append(button(text+' ×',()=>apply({...filters,[key]:false})));
  }
+ if(filters.category!=='all')chips.append(button(t[filters.category]+' ×',()=>apply({...filters,category:'all'})));
  return box;
 }

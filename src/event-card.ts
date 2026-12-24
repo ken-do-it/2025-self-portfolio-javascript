@@ -55,7 +55,7 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
     link.textContent=org[2]!;
     const source=el('small','organizer',org[1]!);source.lang=title.lang;title.before(source);
   }
-  if(display.title.length>26||display.place.length>24){
+  {
     const more={ko:'전체 보기',en:'Show more',ja:'全文表示',es:'Ver más'}[locale];
     const toggle=button(more,()=>{
       const open=article.classList.toggle('full-text');
@@ -63,14 +63,16 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
     },'expand-card');
     toggle.setAttribute('aria-expanded','false');
     toggle.setAttribute('aria-label',{ko:'제목과 장소 전체 보기',en:'Full title and venue',ja:'タイトルと会場の全文',es:'Título y lugar completos'}[locale]);
-    venue.after(toggle);
+    toggle.hidden=true;venue.after(toggle);
+    const measure=()=>{toggle.hidden=!article.classList.contains('full-text')&&![link,venue,...body.querySelectorAll('.organizer')].some(n=>n.scrollHeight>n.clientHeight+1);};
+    new ResizeObserver(()=>requestAnimationFrame(measure)).observe(body);
   }
   if(visited)badges.append(el('span','badge',{ko:'방문 완료',en:'Visited',ja:'訪問済み',es:'Visitado'}[locale]));
   if(badges.children.length>3){const detail=Array.from(badges.children).slice(3);for(const node of detail)node.remove();venue.after(el('small','card-notes',detail.map(n=>n.textContent).join(' · ')));}
   const visit=selected&&suggest(e,selected,[],undefined,undefined,after,stay,until);
   if(visit){
     const label={ko:'방문 계획',en:'Plan visit',ja:'訪問予定',es:'Planificar'}[locale];
-    const planButton=button(label+' · '+visit.date.slice(5)+' '+visit.time+'–'+clock(minutes(visit.time)+stay)+(minutes(visit.time)+stay>=1440?' (+1)':''),()=>{
+    const planButton=button(label+' · '+shortDate(visit.date)+' '+visit.time+'–'+clock(minutes(visit.time)+stay)+(minutes(visit.time)+stay>=1440?' (+1)':''),()=>{
       showDetail(e);
       const picker=document.querySelector<HTMLInputElement>('dialog[open] .visit-picker input');
       picker?.focus();picker?.scrollIntoView({block:'center'});
@@ -78,7 +80,7 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
     planButton.addEventListener('refresh-time',()=>{
       const next=suggest(e,selected,[],undefined,undefined,after,stay,until);
       if(!next)planButton.remove();
-      else planButton.textContent=label+' · '+next.date.slice(5)+' '+next.time;
+      else planButton.textContent=label+' · '+shortDate(next.date)+' '+next.time;
     });
     venue.after(planButton);
   }

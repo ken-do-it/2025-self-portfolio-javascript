@@ -1,3 +1,5 @@
+import {expense} from './budget.ts';
+import {validateBudgets} from './journal.ts';
 import {saveImage} from './plan-export.ts';
 import {minutes,seoulMinute} from './hours.ts';
 import {button,el} from './dom.ts';
@@ -57,7 +59,16 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    for(const e of choices.filter(e=>saved.has(e.id)&&e.end>=today&&e.end<=addDays(today,3)).slice(0,3))body.append(button(ending+' · '+title(e),()=>open(e)));
    if(!choices.length&&!records.length)body.append(el('p','journal-intro',intro));
    const calendar=el('input');calendar.type='month';calendar.value=month.length===7?month:"";calendar.setAttribute('aria-label',visited);
-   calendar.onchange=()=>{month=calendar.value;draw();};if(past.length)body.append(calendar);
+   calendar.onchange=()=>{month=calendar.value;draw();};const budgets=backup().budgets as Record<string,(number|null)[]>|undefined;
+   if(past.length||budgets)body.append(calendar);
+   if(budgets)try{
+     validateBudgets(budgets);
+     const days=Object.entries(budgets).filter(([d])=>d.startsWith(month)).sort();
+     if(days.length)body.append(button({ko:'일별 실제 지출',ja:'日別実費',en:'Daily spend',es:'Gasto diario'}[lang]+' · '+days.reduce((s,[,v])=>s+(expense(v)??0),0).toLocaleString(lang)+' KRW ↓ CSV',()=>{
+       const csv=['Date,Actual KRW,Tickets,Meals,Transit,Other',...days.map(([d,v])=>[d,expense(v),v[8],v[9],v[10],v[11]].join(','))].join('\r\n');
+       const a=el('a');a.href=URL.createObjectURL(new Blob(['\uFEFF',csv],{type:'text/csv'}));a.download='hiken-'+month+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+     },'expense-csv'));
+   }catch{body.append(el('small','warning',error));}
    const year=month.slice(0,4)||today.slice(0,4);
    const annualRows=past.filter(r=>r.date.startsWith(year));
    const yearly=button(annual+' '+year+' ↓ PNG',()=>saveImage(annual+' '+year,[total+' '+annualRows.length,...(['festival','performance','exhibition'] as const).map(k=>messages[lang][k]+' · '+annualRows.filter(r=>r.category===k).length)]));

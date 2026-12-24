@@ -1,6 +1,6 @@
 import {seoulToday} from './events.ts';
 import {visitLength,selectVisit,slots,overlaps,parseVisits,suggest as suggestVisit,key as visitKey} from './visits.ts';
-import {clock,available as isOpenDay,hoursOn,minutes,seoulMinute} from './hours.ts';
+import {status,hourLabels,clock,available as isOpenDay,hoursOn,minutes,seoulMinute} from './hours.ts';
 import {read,write,storageFailed} from './preferences.ts';
 import {el,button} from './dom.ts';
 import {messages,type Locale} from './i18n.ts';
@@ -44,11 +44,33 @@ export function attachPlan(dialog:HTMLDialogElement,event:CultureEvent,date:stri
     },'plan-detail');
     const [visitText,startText,finishText]=({ko:['방문 계획','시작 시간','예상 종료'],en:['Plan a visit','Start time','Estimated end'],ja:['訪問予定','開始時刻','終了予定'],es:['Planificar visita','Inicio','Fin previsto']} as const)[locale];
     const finish=el('output','visit-end');
+    const guide=el('div','visit-guide');
+    function explain(){
+      const date=day.value;if(!date)return;
+      const h=hoursOn(event,date),labels=hourLabels[locale],today=seoulToday();
+      const state=date===today?labels[status(event,date)]:!isOpenDay(event,date)?labels.closed:h.start===undefined?labels.check:'';
+      const last={ko:'입장 마감',en:'Last entry',ja:'最終入場',es:'Última entrada'}[locale];
+      const times=[state,h.start!==undefined?clock(h.start)+(h.end?'–'+clock(h.end):''):'',h.cutoff?last+' '+clock(h.cutoff):'',h.booking?labels.book:'',h.holiday?labels.holiday:''];
+      guide.replaceChildren(el('strong','',date+' · '+times.filter(Boolean).join(' · ')));
+      if(h.start===undefined||!isOpenDay(event,date))return;
+      if(h.end===undefined&&!h.ends.size)return;
+      const base=Math.max(after,date===today?seoulMinute():0);
+      const choices=el('div','choices');
+      for(const n of [30,60,90,120]){
+        const slot=slots(event,date,date,base,n)[0];
+        const option=button((slot?'✓ ':'× ')+n+' min',()=>{
+          fold.open=true;length.value=String(n);custom.hidden=true;choose(date,slot?.time);time.focus();
+        });
+        option.disabled=!slot;choices.append(option);
+      }
+      guide.append(choices);
+    }
     function fixedTime(){
       const h=hoursOn(event,day.value);
       return h.start!==undefined&&h.end===undefined&&!slots(event,day.value,undefined,undefined,30).length;
     }
     function paint(note=''){
+      explain();
       const v=value(),exists=v&&parseVisits(read(visitKey)).some(row=>row.date===v.date&&row.id===v.id&&row.time===v.time);
       btn.disabled=!v||!!exists;
       btn.textContent=storageFailed?messages[locale].storage:v?(exists?done:add)+' · '+v.date+' '+v.time:check;
@@ -96,17 +118,17 @@ export function attachPlan(dialog:HTMLDialogElement,event:CultureEvent,date:stri
     message.setAttribute('role','status');
     length.onchange=()=>{custom.hidden=length.value!=='custom';if(!custom.hidden)custom.focus();choose(day.value,time.value);};
     custom.oninput=()=>{if(custom.value&&custom.validity.valid)choose(day.value,time.value);else paint();};
-    const fold=el('details','visit-section');fold.open=true;
+    const fold=el('details','visit-section');fold.open=!!url.searchParams.get('time');
     const dateField=el('label','',messages[locale].date),startField=el('label','',startText+' · KST'),stay=el('label','stay-field',length.getAttribute('aria-label')!);
     dateField.append(day);startField.append(time,sessions);stay.append(length,custom);
     panel.append(dateField,startField,stay,finish,message,alternate,btn);
-    fold.append(el('summary','',visitText),panel);dialog.querySelector('dl')!.before(fold);
+    fold.append(el('summary','',visitText),panel);dialog.querySelector('dl')!.before(guide,fold);
     refresh();
     let previous=seoulToday();
     function tick(){
       if(!dialog.open||document.hidden)return;
       if(previous!==seoulToday()||day.value===previous&&time.value&&minutes(time.value)<seoulMinute())refresh();
-      previous=seoulToday();
+      explain();previous=seoulToday();
     }
     const timer=setInterval(tick,30000);
     document.addEventListener('visibilitychange',tick);

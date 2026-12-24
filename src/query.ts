@@ -1,4 +1,4 @@
-import {duration,withinDuration} from './duration.ts';
+import {duration,withinDuration,limitMatch} from './duration.ts';
 import {suggest} from './visits.ts';
 import {setting,outing} from './intent.ts';
 import {admission,won} from './pricing.ts';
@@ -120,7 +120,7 @@ function searchText(e: CultureEvent, fields?: Partial<CultureEvent>) {
 }
 export function queryEvents(events: CultureEvent[], filters: Filters, saved: ReadonlySet<string>, today:string, translated: ReadonlyMap<string, Partial<CultureEvent>> = new Map(),includePast=false): CultureEvent[] {
 
-  const maximum=filters.query.match(/(?:^|\s)(?:(?:up to|hasta)\s+(\d{1,3})\s*min(?:utes|utos)?|(\d{1,3})\s*(?:분\s*(?:이내|이하)|分以内))(?=\s|$)/i);
+  const maximum=limitMatch(filters.query);
   filters=duration(maximum?{...filters,query:filters.query.replace(maximum[0],'').trim()}:filters);
   const key=normalize(filters.query.trim());
   const shortcut=/^(7일 안에 종료|ending within 7 days|7日以内に終了|terminan en 7 dias)$/.test(key)?'end':

@@ -14,3 +14,12 @@ export function withinDuration(time:string,max:number){
  const explicit=time.match(/(?:소요\s*시간|공연\s*시간|러닝\s*타임|상영\s*시간)\s*[:：]?\s*(\d{1,3})\s*분/);
  return !!explicit&&Number(explicit[1])>0&&Number(explicit[1])<=max;
 }
+
+export const limitMatch=(text:string)=>text.match(/(?:^|\s)(?:(?:up to|hasta)\s+(\d{1,3})\s*min(?:utes|utos)?|(\d{1,3})\s*(?:분\s*(?:이내|이하)|分以内))(?=\s|$)/i);
+export function searchInput<T extends {query:string;stay?:number;autoStay?:boolean}>(base:T){
+ const next=duration(base);
+ return next===base?base:{...next,autoStay:true};
+}
+export function changeQuery(query:string,previous:{stay?:number;autoStay?:boolean}){
+ return searchInput({query,stay:previous.autoStay?undefined:previous.stay,autoStay:false});
+}

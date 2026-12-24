@@ -444,12 +444,12 @@ body:has(.map-expanded){overflow:hidden}
 @media(max-width:760px){
  .home-mode .hero{gap:12px}
  .home-mode .hero-feature:has(.feature-caption){display:block;height:auto;max-height:none;box-shadow:none;border-radius:14px}
- .home-mode .hero-feature .feature-caption{position:static;padding:12px;max-width:73%;text-shadow:0 1px 3px #123}
+ .home-mode .hero-feature .feature-caption{position:static;padding:12px;max-width:66%;text-shadow:0 1px 3px #123}
  .home-mode .feature-caption :is(.feature-label,p){display:none}
  .home-mode .feature-caption h2{margin:0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
  .home-mode .feature-time{margin:4px 0;font-size:13px}
  .home-mode .feature-button{text-shadow:none}
- .home-mode .hero-feature>img{width:32%;left:auto;object-fit:cover}
+ .home-mode .hero-feature>img{width:39%;left:auto;object-fit:contain}
 }
 
 .detail-facts{display:grid;gap:5px;padding:14px;border-radius:12px;background:color-mix(in srgb,var(--ink) 6%,transparent);overflow-wrap:anywhere;line-height:1.45}
@@ -570,3 +570,21 @@ body:has(.map-expanded){overflow:hidden}
  .discover .shortcuts:has(.quick){scrollbar-width:none}
  .shortcuts::-webkit-scrollbar{display:none}
 }
+
+@media(max-width:760px){
+ .discover .shortcuts:has(.quick) .categories,.shortcuts .quick button:nth-child(2){display:none}
+ .discover .shortcuts:has(.quick){overflow:visible;gap:4px;flex-wrap:wrap}
+ .discover .shortcuts:has(.quick) .quick{flex:1;display:grid;grid-template-columns:repeat(3,1fr);min-width:180px}
+ .shortcuts .quick button,.shortcuts .open-filter{font-size:13px;min-height:44px;white-space:normal;padding:3px;min-width:44px}
+ .shortcuts .open-filter{background:#154d41;color:white;padding-inline:6px;border-radius:14px}
+}
+
+.home-mode .feature-time{line-height:1.5;text-wrap:balance;display:block}
+.home-mode .feature-caption h2{text-wrap:balance}
+.home-mode .hero-feature:after{background:linear-gradient(90deg,var(--accent-season,#123e32) 0 55%,transparent 75%)}
+.home-mode .culture-stats strong{font-variant-numeric:tabular-nums}
+.summary-source summary,.visit-section summary{min-height:44px;padding:12px 0}.expand-card[hidden]{display:none!important}
+.visit-guide{margin-block:10px;line-height:1.5;font-size:14px}.visit-guide button{padding:4px 8px;min-height:44px}.visit-guide button:disabled{opacity:.65}
+.topics select{max-width:100%;margin:3px;min-height:44px}
+
+.plan-day .visit{border-inline-start:3px solid var(--jade,#3b7966);padding-inline-start:10px}.visit input[type=checkbox]{width:22px;min-height:22px;accent-color:#165448}

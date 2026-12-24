@@ -14,7 +14,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
     if (locale !== 'ko' && !isTargetLanguage(locale)) throw new ApiError(400, 'INVALID_REQUEST');
     const data = await getEvents();
     const localized = isTargetLanguage(locale) ? await getLocalizations(data.events, locale) : { translations: [], translationStatus: 'original' };
-    res.setHeader('Cache-Control', data.stale ? 'public, max-age=30, s-maxage=30' : 'public, max-age=60, s-maxage=600, stale-while-revalidate=120');
+    res.setHeader('Cache-Control', data.stale || localized.translationStatus==='unavailable' ? 'public, max-age=30, s-maxage=30' : 'public, max-age=60, s-maxage=600, stale-while-revalidate=120');
     res.writeHead(200); res.end(JSON.stringify({ ...data, ...localized, locale }));
   } catch (error) {
     res.writeHead(error instanceof ApiError ? error.status : 502);

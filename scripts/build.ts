@@ -1,4 +1,6 @@
-import { build,transform } from 'esbuild';
+import {minify as compressCSS} from 'csso';
+import {minify} from 'terser';
+import { build } from 'esbuild';
 import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
@@ -10,9 +12,15 @@ await mkdir(output, { recursive: true });
 await cp('public', 'dist', { recursive: true });
 await import('./icons.ts');
 const bundle = await build({ entryPoints: ['src/main.ts'], outdir: 'dist/assets', entryNames: '[name]-[hash]', splitting:true,chunkNames:'[name]-[hash]', metafile: true, charset:'utf8', bundle: true, minify: true, target: 'es2022', format: 'esm' });
+// Compress only generated modules. Keep all public names and browser APIs intact.
+for(const file of Object.keys(bundle.metafile.outputs)){
+ const result=await minify(await readFile(file,'utf8'),{module:true,compress:{passes:2}});
+ if(!result.code)throw Error(file);
+ await writeFile(file,result.code);
+}
 const js = '/' + Object.keys(bundle.metafile.outputs).find(file => file.includes('/main-') && file.endsWith('.js'))!.replace(/^dist\//, '');
 const rawCss = Buffer.concat(await Promise.all(['public/style.css','src/explore.css'].map(file=>readFile(file))));
-const css=Buffer.from((await transform(rawCss.toString(),{loader:'css',charset:'utf8',minify:true,target:'es2022'})).code);
+const css=Buffer.from(compressCSS(rawCss.toString()).css);
 const cssUrl = `/assets/style-${createHash('sha256').update(css).digest('hex').slice(0, 12)}.css`;
 await writeFile(`dist${cssUrl}`, css);
 await rm('dist/style.css');

@@ -43,8 +43,8 @@ export function parseBackup(raw:unknown){
 export function validateBudgets(value:unknown){
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>3660)throw Error();
  for(const [date,row] of Object.entries(value)){
-   if(!date||dateKey(date)!==date||!Array.isArray(row)||![6,7].includes(row.length)||
-      row.some((n,i)=>!(i>0&&n===null)&&(!Number.isSafeInteger(n)||n<(i?0:1)||n>(i===0||i===6?100:999999999))))throw Error();
+   if(!date||dateKey(date)!==date||!Array.isArray(row)||![6,7,12].includes(row.length)||
+      row.some((n,i)=>!(i>0&&n===null)&&(!Number.isSafeInteger(n)||n<(i?0:1)||n>(i===0||i===6||i===7?100:999999999))))throw Error();
  }
 }
 const budgetPrefix='hiken:budget:';

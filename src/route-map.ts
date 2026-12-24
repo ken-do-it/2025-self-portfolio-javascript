@@ -53,7 +53,7 @@ export function routeMap(visits:Visit[],index:Map<string,CultureEvent>,lang:Loca
      const svg=shape('svg',{viewBox:'0 0 700 620','aria-label':title+' '+date});
      group.append(el('h3','',date),svg);
      for(const b of Object.values(boundaries))svg.append(shape('path',{d:b.d,fill:'#cbdfd5',stroke:'#fff','stroke-width':2}));
-     const markers=shape('g',{});
+     const markers=shape('g',{}),pins:{x:number;y:number}[]=[];
      let prev:ReturnType<typeof point>;
      visits.forEach((v,i)=>{
        if(v.date!==date||v.id===pauseID)return;
@@ -91,14 +91,26 @@ export function routeMap(visits:Visit[],index:Map<string,CultureEvent>,lang:Loca
        if(!p)row.append(el('small','',missing));
        if(p&&prev)svg.append(shape('line',{x1:prev.x,y1:prev.y,x2:p.x,y2:p.y,stroke:'#b14428','stroke-width':6,'stroke-dasharray':'8 4'}));
        if(p){
-         const text=shape('text',{x:p.x,y:p.y+10,'text-anchor':'middle',fill:'white','font-size':30});text.textContent=String(order);
-         markers.append(shape('circle',{cx:p.x,cy:p.y,r:25,fill:'#164c43'}),text);
+         let {x,y}=p;
+         for(let j=1;j<=200&&pins.some(a=>Math.hypot(x-a.x,y-a.y)<53);j++){
+           x=p.x+Math.cos(j*2.4)*37*Math.sqrt(j);y=p.y+Math.sin(j*2.4)*37*Math.sqrt(j);
+           if(x<0||y<0||x>700||y>620){x=p.x;y=p.y;}
+         }
+         pins.push({x,y});
+         if(x!==p.x)svg.append(shape('line',{x1:p.x,y1:p.y,x2:x,y2:y,stroke:'#164c43','stroke-width':2}));
+         const text=shape('text',{x,y:y+10,'text-anchor':'middle',fill:'white','font-size':30});text.textContent=String(order);
+         markers.append(shape('circle',{cx:x,cy:y,r:25,fill:'#164c43'}),text);
        }
        group.append(row);prev=p;
      });
      const heading=group.querySelector('h3')!;
      if(stops.length>1)heading.append(' · '+(Number.isFinite(total)&&stops.every(s=>index.has(s.id))?total.toFixed(1)+' km':missing));
      svg.append(markers);
+     if(pins.length){
+       const xs=pins.map(p=>p.x),ys=pins.map(p=>p.y),left=Math.min(...xs),top=Math.min(...ys),w=Math.max(...xs)-left,h=Math.max(...ys)-top;
+       const scale=Math.max(.55,(w+90)/700,(h+90)/620);
+       svg.setAttribute('viewBox',[left+w/2-350*scale,top+h/2-310*scale,700*scale,620*scale].join(' '));
+     }
      const zoom=Number(read("hiken:routeZoom"));if([1,1.5,2].includes(zoom))svg.style.width=zoom*100+"%";
      for(const scale of [1,1.5,2])group.prepend(button(scale+'×',()=>{svg.style.width=scale*100+'%';write('hiken:routeZoom',scale);}));
      refresh();

@@ -5,7 +5,7 @@ import { seoulToday } from '../src/events.ts';
 import type { CultureEvent } from '../src/events.ts';
 import { translationFields } from '../src/translations.ts';
 import type { TargetLanguage, Translation, TranslationField } from '../src/translations.ts';
-import { databaseConfigured, databaseRpc } from './database.ts';
+import { databaseRpc } from './database.ts';
 import type { Payload } from './events.ts';
 
 export const eventKey = (id: string) => createHash('sha256').update(id).digest('hex');
@@ -61,9 +61,30 @@ export function matchTranslations(events: CultureEvent[], locale: TargetLanguage
   }
   return [...result].map(([id, fields]) => ({ id, fields }));
 }
-export async function getLocalizations(events: CultureEvent[], locale: TargetLanguage) {
-  if (!databaseConfigured()) return { translations: [], translationStatus: 'unavailable' as const };
-  try {
-    return { translations: matchTranslations(events, locale, events.length === 1 ? await databaseRpc('hiken_detail', { p_locale: locale, p_key: eventKey(events[0]!.id) }) : await databaseRpc('hiken_read', { p_locale: locale })), translationStatus: 'ready' as const };
-  } catch { return { translations: [], translationStatus: 'unavailable' as const }; }
+type Localized={translations:ReturnType<typeof matchTranslations>;translationStatus:'ready'|'unavailable'};
+export function translationReader(rpc:typeof databaseRpc,now=Date.now){
+ // Event arrays are immutable snapshots. A new snapshot cannot reuse stale fields.
+ const cache=new WeakMap<CultureEvent[],Map<TargetLanguage,{until:number;data:Promise<Localized>}>>();
+ return async function read(events:CultureEvent[],locale:TargetLanguage):Promise<Localized>{
+   const load=async():Promise<Localized>=>{
+     try{
+       const rows=events.length===1?await rpc('hiken_detail',{p_locale:locale,p_key:eventKey(events[0]!.id)}):await rpc('hiken_read',{p_locale:locale});
+       if(Array.isArray(rows))return {translations:matchTranslations(events,locale,rows),translationStatus:'ready'};
+     }catch{/* Serve verified local terms even when the database is offline. */}
+     return {translations:matchTranslations(events,locale,[]),translationStatus:'unavailable'};
+   };
+   if(events.length<=1)return load();
+   const byLang=cache.get(events)??new Map<TargetLanguage,{until:number;data:Promise<Localized>}>();
+   cache.set(events,byLang);
+   const hit=byLang.get(locale);
+   if(hit&&hit.until>now())return hit.data;
+   const entry={until:Infinity,data:load()};
+   byLang.set(locale,entry);
+   try{
+     const result=await entry.data;
+     entry.until=now()+(result.translationStatus==='ready'?300000:5000);
+     return result;
+   }catch(error){byLang.delete(locale);throw error;}
+ };
 }
+export const getLocalizations=translationReader(databaseRpc);

@@ -1,5 +1,5 @@
 import {suggest} from './visits.ts';
-import {available} from './hours.ts';
+import {available,clock,minutes} from './hours.ts';
 import {el,button} from './dom.ts';
 import {safeUrl,type CultureEvent} from './events.ts';
 import {messages,type Locale} from './i18n.ts';
@@ -22,17 +22,17 @@ export function buildHero(hero:HTMLElement,copy:HTMLElement,explore:HTMLButtonEl
   const featured = pool.filter(e => e.image && e.start >= today && available(e,e.start)).sort((a, b) => a.start.localeCompare(b.start))[0] || pool.find(e => e.image && available(e,today));
   const graphic = el('div', 'hero-feature');
   if (featured) {
-    const img = el('img'); img.src = safeUrl(featured.image, true); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.fetchPriority = 'high'; img.loading='lazy'; img.addEventListener('error', () => img.remove());
+    const img = el('img'); img.src = safeUrl(featured.image, true); img.alt = ''; img.referrerPolicy = 'no-referrer'; img.fetchPriority = 'high'; img.loading='eager'; img.addEventListener('error', () => img.remove());
     const featuredTitle = el('h2', '', displayEvent(featured, translations.get(featured.id)).title); featuredTitle.lang = translations.get(featured.id)?.title !== undefined ? locale : 'ko';
     const caption = el('div', 'feature-caption'); caption.append(el('span', 'feature-label', x().featured), featuredTitle, el('p', '', `${districtName(featured.district,locale)} · ${formatted(featured.start)}`), button(`${t().detail} ↗`, () => showDetail(featured), 'feature-button'));
     const proposed=suggest(featured,today,[],today);
-    if(proposed)caption.insertBefore(el('strong','feature-time',proposed.date.slice(5).replace('-','.')+' · '+proposed.time+' KST'),caption.querySelector('button'));
+    if(proposed)caption.insertBefore(el('strong','feature-time',{ko:'추천 방문',ja:'訪問の目安',en:'Suggested visit',es:'Visita sugerida'}[locale]+' · '+formatEventDate(proposed.date,locale,{month:'short',day:'numeric'})+' '+proposed.time+'–'+clock(minutes(proposed.time)+60)+' KST'),caption.querySelector('button'));
     graphic.append(img, caption);
   } else { graphic.append(el('span', 'hero-lettering', '서울'), el('p', '', x().edition)); }
   hero.dataset.season=['winter','spring','summer','autumn','winter'][Math.floor(Number(today.slice(5,7))/3)]!;
   hero.append(copy, graphic);
   const stats = el('div', 'culture-stats');
-  for (const [value, text] of [[current.length, x().upcoming], [current.filter(e => e.free).length, x().freeEvents], [new Set(current.map(e => e.district).filter(Boolean)).size, x().districts]]) { const stat = el('div'); const action=el('button');action.type='button';stat.append(action);action.append(el('strong', '', Number(value).toLocaleString(locale)), el('span', '', String(text))); stats.append(stat); }
+  for (const [value, text] of [[current.filter(e=>suggest(e,today,[],today,undefined,0,60,today)).length,{ko:'오늘 60분 관람 후보',en:'Today · 60 min',ja:'今日の60分候補',es:'Hoy · 60 min'}[locale]], [current.filter(e => e.free).length, x().freeEvents], [new Set(current.map(e => e.district).filter(Boolean)).size, x().districts]]) { const stat = el('div'); const action=el('button');action.type='button';stat.append(action);action.append(el('strong', '', Number(value).toLocaleString(locale)), el('span', '', String(text))); stats.append(stat); }
   return {stats,browse};
 
 }
