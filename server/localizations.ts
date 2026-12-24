@@ -48,10 +48,13 @@ export function matchTranslations(events: CultureEvent[], locale: TargetLanguage
     const fields = result.get(row.id) || {};
     fields[field] = row.text; result.set(row.id, fields);
   }
+  const terms=new Map<string,string|undefined>();
   for(const e of events){
     const fields=result.get(e.id) || {};
     for(const field of translationFields){
-      const term=glossary(e[field]||'',locale);
+      const value=e[field];if(!value)continue;
+      if(!terms.has(value))terms.set(value,glossary(value,locale));
+      const term=terms.get(value);
       if(term) fields[field]=term;
     }
     if(Object.keys(fields).length)result.set(e.id,fields);

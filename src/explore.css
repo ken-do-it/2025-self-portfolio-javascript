@@ -526,4 +526,47 @@ body:has(.map-expanded){overflow:hidden}
 .reading .visit{border-inline-start:3px solid #488579}
 .daily label{display:grid;gap:4px;padding:5px}.daily input{min-width:0;width:100%}.daily{overflow-wrap:anywhere}
 .route-map section{overflow:auto}.route-map section svg{max-width:none}.route-map :is(button,select,a){min-height:44px;overflow-wrap:anywhere}
-.backup-preview{width:min(92vw,460px);max-height:85dvh;border-radius:16px;color:var(--ink);background:var(--surface)}:is(.backup-preview,.preview-plan) label{display:block;padding:10px;min-height:44px;overflow-wrap:anywhere}\n
+.backup-preview{width:min(92vw,460px);max-height:85dvh;border-radius:16px;color:var(--ink);background:var(--surface)}:is(.backup-preview,.preview-plan) label{display:block;padding:10px;min-height:44px;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .shortcuts:has(.quick){display:flex;overflow-x:auto;align-items:center;gap:10px;scroll-snap-type:x proximity;scrollbar-width:thin}
+ .discover .shortcuts:has(.quick) :is(.quick,.categories){display:flex;flex:none;flex-wrap:nowrap;margin:0;gap:4px;overflow:visible}
+ .shortcuts .quick button{white-space:nowrap;padding:6px 9px;scroll-snap-align:start}
+ .shortcuts .categories{border-inline-start:1px solid var(--line);padding-left:8px}
+ .discover .filter-row .reset{min-width:44px;text-decoration:none}
+ .discover .section-bar .view-toggle button{min-height:44px}
+ .list-options .stay-filter{padding-inline:2px}
+}
+
+.event-card .organizer{display:block;color:var(--ink);opacity:.82;margin-top:4px;overflow-wrap:anywhere}
+.event-card .card-body h3{font-size:17px;line-height:1.4;line-break:strict;text-wrap:pretty}
+.event-card .card-body h3:is(:lang(ja),:lang(es)){font-size:16px}
+.event-card .card-body :is(.dates,.venue){font-size:14px;line-height:1.45}
+.event-card:not(.full-text) :is(h3 a,.venue,.organizer){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.event-card:not(.full-text) .venue{-webkit-line-clamp:2}
+.event-card:not(.full-text) .organizer{-webkit-line-clamp:1}
+.event-card.full-text :is(.venue,h3,h3 a){display:block;overflow:visible;max-height:none;overflow-wrap:anywhere}
+.event-card .expand-card{min-width:44px;min-height:44px;align-self:start;font-size:14px;padding:0 8px}
+.source-label{font-size:14px;font-weight:650}.detail-facts button{min-height:44px;justify-self:start}.detail-dialog .program{line-height:1.65;overflow-wrap:anywhere}
+.near-stops{display:grid;gap:4px;grid-column:1/-1}.near-stops a{white-space:normal;overflow-wrap:anywhere}
+
+:focus-visible{outline:3px solid #19745a;outline-offset:3px}
+.dark :focus-visible{outline-color:#9de8cb}
+:where(button,select,summary,.map-link,.detail-actions a){min-height:44px}
+:lang(ja){line-break:strict}
+:is(.personal-nav,.daily,.shortcuts,.compare-head,.list-options,.filter-row) :is(button,label,summary){overflow-wrap:anywhere}
+@media(max-width:380px){
+ .personal-nav button{padding-inline:4px}
+ .list-options .result-count{min-width:50px}
+ .list-options .stay-filter{max-width:36%}
+}
+
+@media(max-width:760px){
+ #app:not(.home-mode) .hero .search{padding:2px}
+ #app:not(.home-mode) .hero .search :is(button,input){min-height:44px;height:44px}
+ .discover .section-bar .view-toggle{padding:0}
+ .discover:not(:has(.saved-tools)) .section-bar{margin:1px 0}
+ .discover .list-options{margin:2px 0 4px}
+ .discover .filter-row .result-sort{padding-inline:5px;font-size:14px}
+ .discover .shortcuts:has(.quick){scrollbar-width:none}
+ .shortcuts::-webkit-scrollbar{display:none}
+}

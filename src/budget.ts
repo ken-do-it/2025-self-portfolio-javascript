@@ -13,8 +13,12 @@ export function budget(date:string,rows:(CultureEvent|undefined)[],lang:Locale){
  const box=el('details','daily'),summary=el('summary'),result=el('output');
  box.append(summary);
  const key='hiken:budget:'+date,stored=read(key);
- const inputs=fields.slice(0,6).map((name,i)=>{
-   const node=el('input');node.type='number';node.min=i?'0':'1';node.max=i?'999999999':'100';
+ let snapshot=JSON.stringify(stored);
+ const names=fields.slice(0,6);
+ names[0]={ko:'성인',ja:'大人',en:'Adults',es:'Adultos'}[lang];
+ names.push({ko:'어린이',ja:'子供',en:'Children',es:'Niños'}[lang]);
+ const inputs=names.map((name,i)=>{
+   const node=el('input');node.type='number';node.min=i?'0':'1';node.max=i&&i!==6?'999999999':'100';
    if(Array.isArray(stored)&&Number.isInteger(stored[i]))node.value=String(stored[i]);
    else if(!i)node.value='1';
    node.oninput=()=>refresh(true);box.append(label(name,node));return node;
@@ -22,15 +26,23 @@ export function budget(date:string,rows:(CultureEvent|undefined)[],lang:Locale){
  function refresh(save=false){
    if(inputs.some(n=>!n.validity.valid)||!inputs[0]!.value){result.textContent='—';summary.textContent=title!;return;}
    const values=inputs.map(n=>n.value===''?null:Number(n.value));
-   const [people,manual,food,transport,misc,actual]=values;
+   const [people,manual,food,transport,misc,actual,kids]=values;
    const other=Number(food)+Number(transport)+Number(misc);
    const fees=rows.map(e=>e&&admission(e));
-   const sum=(k:'min'|'max')=>other+(manual??Number(people)*fees.reduce((a,f)=>a+(f?.[k]||0),0));
+   const group=(i:number,adult:boolean,k:'min'|'max')=>{
+     const raw=rows[i]?.fee?.replaceAll(',','');
+     const amount=raw?.match(adult?/(?:성인|일반)\s*[:：]?\s*(\d+)\s*원/ : /(?:어린이|아동)\s*[:：]?\s*(\d+)\s*원/);
+     return fees[i]&&amount?Number(amount[1]):fees[i]?.[k]||0;
+   };
+   const sum=(k:'min'|'max')=>other+(manual??fees.reduce((a,_,i)=>a+Number(people)*group(i,true,k)+Number(kids)*group(i,false,k),0));
    const range=(a:number,b:number)=>a.toLocaleString(lang)+(a===b?'':' – '+b.toLocaleString(lang))+' KRW';
    const flag=manual==null&&fees.some(f=>!f||f.extra)?' + ?':'';
    summary.textContent=title+' · '+range(sum('min'),sum('max'))+flag;
    result.textContent=actual==null?'':fields[6]+' · '+range(actual-sum('max'),actual-sum('min'))+(flag?' (?)':'');
-   if(save&&!write(key,values))result.textContent='⚠';
+   if(save){
+     if(snapshot!==JSON.stringify(read(key))||!write(key,values)){result.textContent='⚠ '+{ko:'저장 실패 · 새로고침',ja:'保存失敗・再読み込み',en:'Not saved · reload',es:'No guardado · recarga'}[lang];return;}
+     snapshot=JSON.stringify(values);
+   }
  }
  box.append(result);refresh();return box;
 }

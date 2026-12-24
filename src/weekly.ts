@@ -11,7 +11,8 @@ function weekdays(label:string){
 }
 export function weekly(text:string){
  if(/격주|첫째|변동|예외|동절기|하절기|조정|부터|연장|상이|미정/.test(text))return;
- const clean=text.replace(/평일\s*\(([화월][-~]금)\)/g,'$1').replace(/\s+/g,'').replace(/매주/g,'').replace(/주말,?공휴일휴[관무]/g,'')
+ const clean=text.replace(/^\(([토일])\)\s*(\d\d:\d\d)\s*\/\s*\(([토일])\)\s*(\d\d:\d\d)$/,'$1$2/$3$4')
+   .replace(/입장마감\s*[:：]\s*/g,'입장마감').replace(/평일\s*\(([화월][-~]금)\)/g,'$1').replace(/\s+/g,'').replace(/매주/g,'').replace(/주말,?공휴일휴[관무]/g,'')
    .replace(/(?:및|[.,·])공휴일/g,'').replace(/(?:※|\()?(?:[일월화수목금토](?:요일)?[,·]?)+(?:휴관|휴무|휴장)\)?/g,'')
    .replace(/\(상세[^)]*\)|[*※]상세.*$/g,'').replace(/요일/g,'');
  const slots=new Map<number,string>();

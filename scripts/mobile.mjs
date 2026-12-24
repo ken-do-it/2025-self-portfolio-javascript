@@ -60,10 +60,11 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         await p.reload({waitUntil:'domcontentloaded'});await visible('.personal-nav button:nth-child(2)[aria-pressed=true]');
         await click('.course summary');await first('.route-style').selectOption('mix');await click('.fine-tune summary');await visible('.course-option select');await fit();await click('.course summary');const allowNext=d=>d.accept();p.on('dialog',allowNext);
         await click('.add-visit');p.off('dialog',allowNext);await visible('.visit');await fit();
-        await click('.daily summary');await first('.daily input').fill('2');await fit();
+        await click('.daily summary');
+        assert.equal(await p.locator('.daily input').first().evaluate(e=>e.closest('.daily').querySelectorAll('input').length),7);await first('.daily input').fill('2');await fit();
         await click('.edit-plan');assert.equal(await first('.visit input').isVisible(),false);await click('.edit-plan');
         await click('.add-pause');assert.equal(await p.locator('.visit').count(),2);
-        await click('.visit:last-of-type .remove-visit');await click('.route-map summary');await visible('.route-map svg');await fit();
+        await click('.visit:last-of-type .remove-visit');await click('.route-map summary');await visible('.route-map svg');await first('.radius').selectOption('2');await fit();
         await click('.add-pause');
         const memo=first('.visit:last-of-type input[placeholder]');
         await memo.fill('new-note');
@@ -76,7 +77,7 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         const shared=await prompt;
         assert.ok(shared.includes('#plan=')&&!shared.includes('private-test'));
         await p.goto(shared,{waitUntil:'domcontentloaded'});await p.reload({waitUntil:'domcontentloaded'});
-        await visible('.preview-plan');
+        await visible('.preview-plan');assert.ok(await first('.preview-plan button').isDisabled());
         await p.reload({waitUntil:'domcontentloaded'});await click('.personal-nav button:nth-child(2)');await visible('.visit');
         await click('.remove-visit');assert.equal(await p.locator('.visit').count(),0);
         await click('.undo');await visible('.visit');
@@ -84,6 +85,10 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         const search=first('input[type=search]');
         await search.fill({ko:'전시 90분',en:'exhibition 90 minutes',ja:'展示 90分',es:'exposición 90 minutos'}[lang]);
         await click('.search button');await visible('.event-card');assert.equal(await first('.stay-filter').inputValue(),'90');await fit();
+        const count90=await first('.result-count').innerText();
+        await search.fill({ko:'전시1시간 반',en:'exhibition an hour and a half',ja:'展示1時間半',es:'exposición una hora y media'}[lang]);
+        await click('.search button');assert.equal(await first('.stay-filter').inputValue(),'90');
+        assert.equal(await first('.result-count').innerText(),count90);
         await first('.stay-filter').selectOption('');
         await search.fill('마포구 전시');await click('.search button');
         const mapo=await first('.result-count').textContent();

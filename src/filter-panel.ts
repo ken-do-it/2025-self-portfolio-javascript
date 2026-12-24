@@ -13,7 +13,7 @@ export function filterPanel(lang:Locale,filters:Filters,tools:HTMLElement,count:
  const box=el('div','filter-row'),dialog=el('dialog','filter-sheet'),chips=el('div','chips');
  dialog.setAttribute('aria-label',name);
  const edit=button(name,()=>{draw();dialog.showModal();},'open-filter');
- const menu=el('details','tool-menu');menu.append(el('summary','',extras),tools);
+ const menu=el('details','tool-menu');menu.append(el('summary','',extras),tools);menu.querySelector('summary')!.setAttribute('aria-label',extras);
  const clear=button('↺',reset,'reset');clear.title=t.reset;clear.setAttribute('aria-label',t.reset);
  box.append(edit,menu,clear,chips,dialog);
  function draw(){

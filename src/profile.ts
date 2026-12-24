@@ -210,14 +210,16 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
          selected=picked.map(i=>ids[i]!);
        }
        const counts=[{ko:'일정',en:'Visits',ja:'予定',es:'Visitas'}[lang],total, messages[lang].saved,revision,{ko:'즐겨찾는 장소',en:'Favorite places',ja:'お気に入りの会場',es:'Lugares favoritos'}[lang],include];
-       const sizes=[parseVisits(data.visits).length,entries(data.journal).length,(data.saved as string[]|null)?.length||0,entries(data.revisions).length,(data.venues as string[]|null)?.length||0,incoming.length];
-       const existing=[parseVisits(before.visits).length,entries(before.journal).length,saved.size,entries(before.revisions).length,(before.venues as string[]|null)?.length||0,drafts().length];
+       counts.push({ko:'일별 예산 · 병합 시 현재 값 유지',ja:'日別予算・既存優先',en:'Daily budgets · merge keeps existing',es:'Presupuestos · se conservan los actuales al combinar'}[lang]);
+       const sizes=[parseVisits(data.visits).length,entries(data.journal).length,(data.saved as string[]|null)?.length||0,entries(data.revisions).length,(data.venues as string[]|null)?.length||0,incoming.length,Object.keys(data.budgets||{}).length];
+       const existing=[parseVisits(before.visits).length,entries(before.journal).length,saved.size,entries(before.revisions).length,(before.venues as string[]|null)?.length||0,drafts().length,Object.keys(before.budgets||{}).length];
        if(await preview((mode.checked?merge:replace)+' · '+lang,counts.map((name,i)=>name+' · '+existing[i]+' / '+sizes[i]))){
          const next=mode.checked?mergeRecords(before,data,selected):data;
          if(prior.checked){
            if(!exportFile())return;
            if(!confirm({ko:'백업 파일을 저장했나요?',en:'Did you save the backup?',ja:'バックアップを保存しましたか？',es:'¿Guardaste la copia?'}[lang]))return;
          }
+         if(JSON.stringify(backup())!==JSON.stringify(before))throw Error();
          restore({...next,locale:lang},incoming);location.replace('/?lang='+lang+'&saved=1');
        }
      }catch{alert(error);}
@@ -225,7 +227,7 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    function exportFile(){
      let optional:Entry[]|undefined;
      try{if(includeDrafts.checked)optional=parseDrafts(drafts());}catch{alert(error);return;}
-     const blob=new Blob([JSON.stringify({version:'hiken-2',data:backup(),drafts:optional})],{type:'application/json'});
+     const blob=new Blob([JSON.stringify({version:'hiken-3',data:{budgets:{},...backup()},drafts:optional})],{type:'application/json'});
      if(blob.size>6000000){alert(error);return;}
      const a=el('a');a.href=URL.createObjectURL(blob);
      a.download='hiken-personal-'+today+'.json';a.click();write('hiken:backup-at',Date.now());stamp();setTimeout(()=>URL.revokeObjectURL(a.href),5000);

@@ -12,9 +12,10 @@ export function entries(raw:unknown):Entry[]{
 const legacy=['saved','journal','visits','recent','hidden','omit','topic','weekend','searches','searchNames','queries','locale','compact','dark'];
 const keys=[...legacy,'venues','revisions','compare'];
 export function parseBackup(raw:unknown){
- if(!raw||typeof raw!=='object'||!('version' in raw)||(raw.version!=='hiken-1'&&raw.version!=='hiken-2')||!('data' in raw)||!raw.data||typeof raw.data!=='object')throw Error();
+ if(!raw||typeof raw!=='object'||!('version' in raw)||(raw.version!=='hiken-1'&&raw.version!=='hiken-2'&&raw.version!=='hiken-3')||!('data' in raw)||!raw.data||typeof raw.data!=='object')throw Error();
  const data=raw.data as Record<string,unknown>;
- if(Object.keys(data).some(k=>!keys.includes(k))||!(raw.version==='hiken-1'?legacy:keys).every(k=>Object.hasOwn(data,k)))throw Error();
+ if(Object.keys(data).some(k=>k!=='budgets'&&!keys.includes(k))||!(raw.version==='hiken-1'?legacy:keys).every(k=>Object.hasOwn(data,k)))throw Error();
+ if(raw.version==='hiken-3'||Object.hasOwn(data,'budgets'))validateBudgets(data.budgets);
  for(const k of keys){
    if(!Object.hasOwn(data,k))continue;
    const v=data[k];if(v===null)continue;
@@ -39,8 +40,20 @@ export function parseBackup(raw:unknown){
  }
  return data;
 }
+export function validateBudgets(value:unknown){
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).length>3660)throw Error();
+ for(const [date,row] of Object.entries(value)){
+   if(!date||dateKey(date)!==date||!Array.isArray(row)||![6,7].includes(row.length)||
+      row.some((n,i)=>!(i>0&&n===null)&&(!Number.isSafeInteger(n)||n<(i?0:1)||n>(i===0||i===6?100:999999999))))throw Error();
+ }
+}
+const budgetPrefix='hiken:budget:';
 export function backup(){
- return Object.fromEntries(keys.map(k=>[k,read('hiken:'+k)]));
+ const values:Record<string,unknown>=Object.fromEntries(keys.map(k=>[k,read('hiken:'+k)]));
+ let names:string[];
+ try{names=Object.keys(localStorage).filter(k=>k.startsWith(budgetPrefix));}catch{return values;}
+ if(names.length)values.budgets=Object.fromEntries(names.map(k=>[k.slice(budgetPrefix.length),read(k)]));
+ return values;
 }
 export function drafts(){
  return Object.keys(localStorage).filter(k=>k.startsWith('hiken:draft:')).flatMap(k=>entries([read(k)]));
@@ -53,7 +66,12 @@ export function parseDrafts(raw:unknown){
 }
 export function restore(data:Record<string,unknown>,incoming:Entry[]=[]){
  const before=backup();
+ if('budgets' in data){validateBudgets(data.budgets);before.budgets??={};}
  function apply(values:Record<string,unknown>){
+   if(values.budgets){
+     for(const name of Object.keys(localStorage))if(name.startsWith(budgetPrefix))localStorage.removeItem(name);
+     for(const [date,row] of Object.entries(values.budgets))localStorage.setItem(budgetPrefix+date,JSON.stringify(row));
+   }
    for(const k of keys){
      if(!Object.hasOwn(values,k))continue;
      const name='hiken:'+k;
@@ -86,7 +104,7 @@ export function mergeRecords(before:Record<string,unknown>,incoming:Record<strin
  const union=(key:string)=>[...new Set([...(before[key] as string[]||[]),...(incoming[key] as string[]||[])])];
  const revisions=entries(before.revisions);
  for(const row of entries(incoming.revisions))if(!revisions.some(a=>a.uid===row.uid))revisions.push(row);
- return parseBackup({version:'hiken-1',data:{...before,journal,visits,saved,venues:union('venues'),compare:chosen||combined.slice(0,3),revisions}});
+ return parseBackup({version:'hiken-1',data:{...before,...(incoming.budgets?{budgets:{...incoming.budgets,...before.budgets as object}}:{}),journal,visits,saved,venues:union('venues'),compare:chosen||combined.slice(0,3),revisions}});
 }
 
 export const conflictText={ko:'다른 탭에서 변경됐습니다. 새로고침해 주세요.',en:'Changed in another tab. Reload first.',ja:'別タブで変更されました。再読み込みしてください。',es:'Cambios en otra pestaña. Vuelve a cargar.'};

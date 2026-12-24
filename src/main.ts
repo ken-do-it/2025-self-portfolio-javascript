@@ -2,10 +2,10 @@ import {duration,stays} from './duration.ts';
 
 import {priceRank} from './pricing.ts';
 import {autocomplete} from './autocomplete.ts';
-import {showHealth} from './health.ts';
+
 import {entries} from './journal.ts';
 import {collectionsPanel} from './collections.ts';
-import {attachPlan} from './detail-plan.ts';
+
 import {afterMinute,visitDay,visitWindow} from './query.ts';
 import {nearbyQuery,relevance} from './query.ts';
 import {filterPanel} from './filter-panel.ts';
@@ -22,7 +22,7 @@ import { eventCard } from './event-card.ts';
 import { renderCalendar } from './calendar.ts';
 import { conflictingDate,filterEvents, seoulToday, isCultureEvent } from './events.ts';
 import { el, button } from './dom.ts';
-import { showEventDetail } from './event-detail.ts';
+
 import { formatEventDate } from './format.ts';
 import { extra } from './enhancements-i18n.ts';
 import { offlineData } from './offline.ts';
@@ -31,7 +31,7 @@ import { messages, locales } from './i18n.ts';
 import type { Locale } from './i18n.ts';
 import { translationComplete,displayEvent, readTranslations, translationCopy } from './translations.ts';
 import type { TranslationMap } from './translations.ts';
-import { translationStatusPanel } from './translation-status.ts';
+
 
 import { reconcileSaved } from './saved.ts';
 import { addDays, weekend } from './dates.ts';
@@ -103,7 +103,13 @@ function bookmark(e: CultureEvent, b: HTMLButtonElement) {
   if (filters.saved || storageFailed) renderResults();
 }
 let currentList:CultureEvent[]=[];
-function showDetail(event: CultureEvent,preferred=filters.stay) {
+let detailRequest=0;
+async function showDetail(event: CultureEvent,preferred=filters.stay) {
+  const id=++detailRequest,href=location.href;
+  const module=await import('./event-detail.ts').catch(()=>null);
+  if(id!==detailRequest||location.href!==href)return;
+  if(!module){document.body.append(button(t().retry,()=>location.reload(),'primary update-ready'));return;}
+  const {showEventDetail,attachPlan}=module;
   const previousY=window.scrollY;
   const opener=document.activeElement instanceof HTMLElement?document.activeElement:null;
   const fromShelf=opener?.closest('.suggestion,.pick');
@@ -182,9 +188,10 @@ function renderResults() {
     if(i===(homeMode?0:filters.saved?3:view==='map'?2:1))btn.setAttribute('aria-current','page');
     else btn.removeAttribute('aria-current');
   });
-  const quick=document.querySelector('.hero .quick');
+  document.querySelector('.shortcuts')?.dispatchEvent(new Event('align'));
+  const quick=document.querySelector('.hero .quick,.shortcuts .quick');
   quick?.querySelector('.clear-stay')?.remove();
-  if(filters.stay)quick?.prepend(button(filters.stay+' min ×',()=>{filters.stay=undefined;syncUrl(true);render();},'clear-stay'));
+  if(filters.stay&&view!=='list')quick?.prepend(button(filters.stay+' min ×',()=>{filters.stay=undefined;syncUrl(true);render();},'clear-stay'));
   const activeCount=[filters.stay,filters.query,filters.date,filters.free,filters.paid,filters.open,filters.walk,filters.translated,filters.district,filters.ongoing,filters.category!=='all',...(filters.areas||[])].filter(Boolean).length;
   const resetButton=document.querySelector<HTMLButtonElement>('.filter-row .reset');
   if(resetButton)resetButton.hidden=!activeCount;
@@ -247,9 +254,9 @@ function renderResults() {
       if(!pendingPlan.isConnected)return;
       const plan=itinerary(events,saved,locale,translations,visitWindow(filters,now),filters.district,afterMinute(filters.query),filters.stay);
       if(pendingPlan.hasAttribute('data-open-course'))plan.dataset.openCourse='true';
+      if(pendingPlan.hasAttribute('data-route'))plan.dataset.route='true';
       pendingPlan.replaceWith(plan);
-      const route=plan.querySelector<HTMLDetailsElement>('.route-map');
-      if(route&&pendingPlan.hasAttribute('data-route')){route.open=true;route.scrollIntoView({block:'center'});}
+
     }).catch(()=>pendingPlan.replaceChildren(button(t().retry,()=>location.reload())));
     const ended=result.filter(e=>e.end<now);
     const current=result.filter(e=>e.end>=now);
@@ -397,7 +404,10 @@ function renderResults() {
   if (updated) host.append(el('p', 'updated', `${t().updated} · ${new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Seoul' }).format(new Date(updated))} (KST)`));
   if (partial) host.append(el('p', 'quality-note', x().invalidData));
 }
+let layoutObserver:ResizeObserver|undefined;
+let healthObserver:IntersectionObserver|undefined;
 function render() {
+  layoutObserver?.disconnect();
   app.classList.toggle('home-mode',homeMode);
   document.documentElement.lang = locale; document.title = `${t().brand} · Hiken`; app.replaceChildren();
   const skip = el('a', 'skip', t().explore); skip.href = '#discover';skip.onclick=()=>{exploreMode();renderResults();};
@@ -494,8 +504,8 @@ function render() {
   const free = button(t().free, () => { exploreMode();filters.free = !filters.free;filters.paid=false; page=1; syncUrl(true);render(); document.querySelector('#discover')?.scrollIntoView(); },filters.free?'active':'');
   free.setAttribute('aria-pressed',String(filters.free)); quick.append(free);
   const bar = el('div', 'section-bar'); bar.append(el('h2', '', filters.saved ? t().saved : t().results));
-  const sortSelect = el('select'); sortSelect.setAttribute('aria-label', x().sort);
-  for (const key of ['ending', 'starting', 'newest','price'] as const) { const option = el('option', '', key==='price'?{ko:'최저가순',en:'Lowest price',ja:'価格の安い順',es:'Precio menor'}[locale]:x()[key]); option.value = key; option.selected = sort === key; sortSelect.append(option); }
+  const sortSelect = el('select','result-sort'); sortSelect.setAttribute('aria-label', x().sort);
+  for (const key of ['ending', 'starting', 'newest','price'] as const) { const option = el('option', '', ({ending:['종료순','Ending','終了順','Fin'],starting:['시작순','Starting','開始順','Inicio'],newest:['최신순','Newest','新着順','Nuevos'],price:['최저가순','Price','価格順','Precio']}[key][['ko','en','ja','es'].indexOf(locale)]||x().sort)); option.title=key==='price'?option.text:x()[key];option.value = key; option.selected = sort === key; sortSelect.append(option); }
   sortSelect.addEventListener('change', () => { sort = sortSelect.value as typeof sort; apply(); }); bar.append(sortSelect);
   const views = el('div', 'view-toggle'); (['list', 'calendar', 'map'] as const).forEach(v => { const b = button(v === 'map' ? discovery[locale].map : t()[v], () => { view = v; for (const node of views.children) { node.classList.toggle("active",node === b); node.setAttribute("aria-pressed",String(node === b)); } apply(); }, view === v ? 'active' : ''); b.setAttribute('aria-pressed', String(view === v)); views.append(b); }); bar.append(views);
   const tools=searchTools(locale,currentPath,path=>{
@@ -510,12 +520,39 @@ function render() {
   if(filters.saved){
     const group=el('details','saved-tools');
     group.append(el('summary','',controls.querySelector('.open-filter')!.textContent||t().search),tabs,controls,bar);discover.append(group);
-  }else discover.append(tabs, controls);
+  }else{
+    const shortcuts=el('div','shortcuts');
+    shortcuts.append(tabs);discover.append(shortcuts,controls);
+    const align=()=>{
+      if(matchMedia('(max-width:760px)').matches&&!homeMode){
+        if(quick.parentElement!==shortcuts)shortcuts.prepend(quick);
+      }else if(quick.parentElement!==copy)browse.before(quick);
+    };
+    align();
+    shortcuts.addEventListener('align',align);
+    const sizes=new ResizeObserver(align);sizes.observe(shortcuts);
+    layoutObserver?.disconnect();layoutObserver=sizes;
+  }
   if (filters.date) discover.append(button(formatted(filters.date) + (filters.until && filters.until !== filters.date ? ' – ' + formatted(filters.until) : '') + ' ×', () => chooseDate(''), 'date-chip'));
   if(!filters.saved)discover.append(bar);discover.append(results); main.append(discover);
   const footer = el('footer', 'shell footer'); const source = el('a', '', `${t().source} ↗`); source.href = 'https://data.seoul.go.kr/dataList/OA-23041/S/1/datasetView.do'; source.target = '_blank'; source.rel = 'noopener noreferrer';
-  showHealth(footer,locale,current,translations,today,error?'':updated,stale,offline,partial,showDetail);
-  footer.append(translationStatusPanel(locale), el('strong', '', t().footer), source, el('p', '', translationCopy[locale].note), el('p', '', translationCopy[locale].privacy), el('small', '', `© ${new Date().getFullYear()} Hiken · Seoul · ${x().sourceNote}`));
+  const statusPanel=el('div','service-info');
+  const observer=new IntersectionObserver(([entry])=>{
+    if(!entry?.isIntersecting)return;
+    observer.disconnect();
+    void import('./health.ts').then(({showHealth,translationStatusPanel})=>{
+      if(!statusPanel.isConnected)return;
+      showHealth(statusPanel,locale,current,translations,today,error?'':updated,stale,offline,partial,showDetail);
+      statusPanel.append(translationStatusPanel(locale));
+    }).catch(()=>statusPanel.append(button(t().retry,()=>location.reload())));
+  },{rootMargin:'200px'});
+  healthObserver?.disconnect();healthObserver=observer;observer.observe(statusPanel);
+  const clearCache=button({ko:'오프라인 행사만 삭제',en:'Clear offline events only',ja:'オフラインイベントのみ削除',es:'Borrar solo eventos sin conexión'}[locale],async()=>{
+    if(!confirm(clearCache.textContent+'?'))return;
+    const ok=await offlineData(null).catch(()=>false);
+    clearCache.textContent=ok?{ko:'삭제 완료',ja:'削除済み',en:'Cleared',es:'Borrados'}[locale]:t().retry;
+  },'clear-offline');
+  footer.append(statusPanel,clearCache, el('strong', '', t().footer), source, el('p', '', translationCopy[locale].note), el('p', '', translationCopy[locale].privacy), el('small', '', `© ${new Date().getFullYear()} Hiken · Seoul · ${x().sourceNote}`));
   const feedback = el('div','feedback'); feedback.id='feedback'; feedback.setAttribute('role','status');
   const dock = el('nav','dock');
   const [home,top] = {ko:['홈','맨 위로'],en:['Home','Back to top'],ja:['ホーム','先頭へ'],es:['Inicio','Subir']}[locale] as [string,string];
@@ -651,3 +688,10 @@ window.addEventListener('scroll',()=>{
   scrollFrame=false;
  });
 },{passive:true});
+
+window.addEventListener('online',()=>{
+ if(loading||!(offline||error||stale))return;
+ if(document.querySelector('dialog[open],.journal-edit,.visit :focus,.course :focus,.daily :focus')){
+   document.body.append(button(x().refresh,()=>location.reload(),'primary update-ready'));
+ }else void load();
+});

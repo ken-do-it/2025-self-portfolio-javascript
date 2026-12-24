@@ -42,7 +42,9 @@ export function showHealth(footer:HTMLElement,locale:Locale,current:CultureEvent
         more.remove();
         for(const row of pending.slice(offset,offset+10)){
           const fields=translations.get(row.id);
-          list.append(button(displayEvent(row,fields).title+' · '+(fields?.title?x().description:t().detail),()=>showDetail(row)));
+          const titles={title:{en:'Title',ja:'タイトル',es:'Título'}[locale as 'en'|'ja'|'es'],place:t().place,fee:t().fee,time:x().time,audience:t().audience,description:x().description};
+          const missing=(Object.keys(titles) as (keyof typeof titles)[]).filter(k=>/[가-힣]/.test(row[k]||'')&&!fields?.[k]).map(k=>titles[k]);
+          list.append(button(displayEvent(row,fields).title+' · '+missing.join(' · '),()=>showDetail(row)));
         }
         offset+=10;if(offset<pending.length)list.append(more);
       }
@@ -57,3 +59,5 @@ export function showHealth(footer:HTMLElement,locale:Locale,current:CultureEvent
     footer.append(panel);
   }
 }
+
+export {translationStatusPanel} from './translation-status.ts';

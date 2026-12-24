@@ -1,4 +1,4 @@
-import {duration} from './duration.ts';
+import {duration,withinDuration} from './duration.ts';
 import {suggest} from './visits.ts';
 import {setting,outing} from './intent.ts';
 import {admission,won} from './pricing.ts';
@@ -78,6 +78,8 @@ function words(input:string){
    .replace(/아이와\s*갈\s*(?:만한\s*)?곳|with kids|子連レ|con ninos/g,' family ')
    .replace(/실내|indoors?(?!only)|屋内|en interiores/g,' indooronly ')
    .replace(/북촌한옥마을|bukchon hanok village|北村韓屋村/g,'북촌')
+   .replace(/홍대\s*(?:근처|인근|주변)/g,'마포구').replace(/(무료|유료)(?=전시|공연|축제)/g,'$1 ')
+   .replace(/전시전|기획전|展覧會|展示会|exhibitons?|exibición|exhibicion(?:es)?/g,' exhibition ')
    .replace(/전싀|전시히|exibitions?|exhibiton|exposicones|exposicioness/g,'exhibition')
    .replace(/공엿|perfromance|espectaclo/g,'performance')
    .replace(/(?:for kids|para familias|子供向ケ|아이랑|아이와|가족끼리)/g,' family ')
@@ -117,7 +119,9 @@ function searchText(e: CultureEvent, fields?: Partial<CultureEvent>) {
   index.set(e,{ fields, text:compact }); return compact;
 }
 export function queryEvents(events: CultureEvent[], filters: Filters, saved: ReadonlySet<string>, today:string, translated: ReadonlyMap<string, Partial<CultureEvent>> = new Map(),includePast=false): CultureEvent[] {
-  filters=duration(filters);
+
+  const maximum=filters.query.match(/(?:^|\s)(?:(?:up to|hasta)\s+(\d{1,3})\s*min(?:utes|utos)?|(\d{1,3})\s*(?:분\s*(?:이내|이하)|分以内))(?=\s|$)/i);
+  filters=duration(maximum?{...filters,query:filters.query.replace(maximum[0],'').trim()}:filters);
   const key=normalize(filters.query.trim());
   const shortcut=/^(7일 안에 종료|ending within 7 days|7日以内に終了|terminan en 7 dias)$/.test(key)?'end':
     /^(7일 안에 시작|starting within 7 days|7日以内に開始|empiezan en 7 dias)$/.test(key)?'start':'';
@@ -162,6 +166,7 @@ export function queryEvents(events: CultureEvent[], filters: Filters, saved: Rea
     return (e:CultureEvent)=>searchText(e,translated.get(e.id)).includes(word);
   });
   return events.filter(e => (!from ? includePast || filters.saved || !!firstDay(e,today) : !!firstDay(e,from,to))
+    && (!maximum||withinDuration(e.time||'',Number(maximum[1]||maximum[2])))
     && (!filters.stay||!!suggest(e,from||today,[],today,undefined,minVisit,filters.stay,to||e.end))
     && (!filters.ongoing || e.start <= today && e.end >= today)
     && (filters.category === 'all' || e.category === filters.category)

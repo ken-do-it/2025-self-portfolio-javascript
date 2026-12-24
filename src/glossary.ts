@@ -1,7 +1,18 @@
+import {seoulTerms} from './seoul-terms.ts';
 import {normalizeTime} from './hours.ts';
 import type { TargetLanguage } from './translations.ts';
 
 const terms:Record<string,[string,string,string]>={
+  '공연별 상이':['Varies by performance','公演ごとに異なります','Varía según la función'],
+  '프로그램별 상이 (상세 내용 참조)':['Varies by program · see details','プログラムごとに異なります・詳細参照','Varía según el programa · consulta los detalles'],
+  '상세정보 시간내용 참조':['See schedule in details','詳細の時間をご確認ください','Consulta el horario en los detalles'],
+  '도서관 개관시간 내':['During library hours','図書館の開館時間内','Durante el horario de la biblioteca'],
+  '상설운영':['Ongoing program','常設','Programa permanente'],
+  '제한 없음':['No restrictions','制限なし','Sin restricciones'],
+  '상시모집 ※ 단, 예산 소진시 마감':['Rolling applications until funds run out','予算終了まで随時募集','Inscripción abierta hasta agotar el presupuesto'],
+  '국립중앙박물관':['National Museum of Korea','国立中央博物館','Museo Nacional de Corea'],
+  '서울역사박물관':['Seoul Museum of History','ソウル歴史博物館','Museo de Historia de Seúl'],
+  '서울공예박물관':['Seoul Museum of Craft Art','ソウル工芸博物館','Museo de Artesanía de Seúl'],
   '마포아트센터':['Mapo Art Center','麻浦アートセンター','Centro de Arte de Mapo'],
   '서울시립 사진미술관':['Photography Seoul Museum of Art','ソウル市立写真美術館','Museo de Fotografía de Seúl'],
   '서울로봇인공지능과학관':['Seoul Robot & AI Museum','ソウルロボット人工知能科学館','Museo de Robótica e IA de Seúl'],
@@ -33,7 +44,6 @@ const terms:Record<string,[string,string,string]>={
   '전연령 관람가':['All ages','全年齢対象','Todas las edades'],
   '매주 월요일 휴관':['Closed Mondays','毎週月曜休館','Cerrado los lunes'],
   '서울도서관':['Seoul Metropolitan Library','ソウル図書館','Biblioteca Metropolitana de Seúl'],
-  '서울공예박물관':['Seoul Museum of Craft Art','ソウル工芸博物館','Museo de Artesanía de Seúl'],
   '서울문화재단':['Seoul Foundation for Arts and Culture','ソウル文化財団','Fundación de Artes y Cultura de Seúl'],
   '국립극장':['National Theater of Korea','韓国国立劇場','Teatro Nacional de Corea'],
   '전연령':['All ages','全年齢','Todas las edades'],
@@ -50,11 +60,9 @@ const terms:Record<string,[string,string,string]>={
   '누구나':['Everyone','どなたでも','Todo público'],
   '전체관람가':['All ages','全年齢','Todas las edades'],
   '서울시립미술관':['Seoul Museum of Art','ソウル市立美術館','Museo de Arte de Seúl'],
-  '서울역사박물관':['Seoul Museum of History','ソウル歴史博物館','Museo de Historia de Seúl'],
   '세종문화회관':['Sejong Center','世宗文化会館','Centro Sejong'],
   '서울광장':['Seoul Plaza','ソウル広場','Plaza de Seúl'],
   '예술의전당':['Seoul Arts Center','芸術の殿堂','Centro de Artes de Seúl'],
-  '국립중앙박물관':['National Museum of Korea','国立中央博物館','Museo Nacional de Corea']
 };
 export function glossary(text:string,language:TargetLanguage):string|undefined{
   const normalized=text.trim().replace(/\s+/g,' ').replace(/사전\s*예약/g,'사전예약');
@@ -67,6 +75,9 @@ export function glossary(text:string,language:TargetLanguage):string|undefined{
     if(normalized==='[미래한강본부] 2026 한강플플 크리스마스 캔디케인')return '[未来漢江本部] 2026 ハンガン・プルプル クリスマスキャンディケーン';
     if(normalized==='[삼각산금암미술관] 빚음, 이음: 손이 지나간 자리')return '[三角山金岩美術館] 形づくる、つなぐ ― 手が触れた跡';
   }
+  if(Object.hasOwn(seoulTerms,normalized))return seoulTerms[normalized]![i];
+  if(/^(?:(?:VIP|[RSABC])석?\s+\d{1,3}(?:,\d{3})*원(?:\s*[,/]\s*|\s+|$)){2,6}$/.test(normalized))
+    return normalized.replace(/석/g,language==='ja'?'席':'').replace(/원/g,language==='ja'?'ウォン':' KRW');
   if(Object.hasOwn(terms,normalized))return terms[normalized]?.[i];
   const schedule=normalizeTime(normalized);
   const range=schedule.match(/^([01]\d:\d\d|2[0-3]:\d\d)\s*[~–-]\s*([01]\d:\d\d|2[0-3]:\d\d)$/);

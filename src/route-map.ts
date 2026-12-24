@@ -1,3 +1,5 @@
+import {pathFor} from './share.ts';
+import {available} from './hours.ts';
 import {distance} from './distance.ts';
 import {read,write} from './preferences.ts';
 import {el,button} from './dom.ts';
@@ -37,11 +39,17 @@ export function routeMap(visits:Visit[],index:Map<string,CultureEvent>,lang:Loca
     });
     provider.onchange=()=>{write('hiken:mapProvider',provider.value);refresh();};
     selector.onchange=()=>panel.querySelectorAll<HTMLElement>('[data-day]').forEach(el=>el.hidden=el.dataset.day!==selector.value);
-    panel.append(selector,provider);
+    const radius=el('select','radius');
+    radius.setAttribute('aria-label',{ko:'주변 반경',en:'Search radius',ja:'検索半径',es:'Radio de búsqueda'}[lang]);
+    for(const n of [0.5,1,2,5])radius.append(new Option(n+' km',String(n)));
+    radius.value='1';
+    const nearby:(()=>void)[]=[];
+    radius.onchange=()=>nearby.forEach(draw=>draw());
+    panel.append(selector,provider,radius);
     for(const date of dates){
      const group=el('section');group.dataset.day=date;group.hidden=date!==dates[0];panel.append(group);
      const stops=visits.filter(v=>v.date===date&&v.id!==pauseID);
-     let order=0,previous:CultureEvent|undefined;
+     let total=0,order=0,previous:CultureEvent|undefined;
      const svg=shape('svg',{viewBox:'0 0 700 620','aria-label':title+' '+date});
      group.append(el('h3','',date),svg);
      for(const b of Object.values(boundaries))svg.append(shape('path',{d:b.d,fill:'#cbdfd5',stroke:'#fff','stroke-width':2}));
@@ -58,12 +66,22 @@ export function routeMap(visits:Visit[],index:Map<string,CultureEvent>,lang:Loca
        if(e){const link=el('a','','Google Maps ↗');link.href=mapLinks(e).google;link.target='_blank';link.rel='noopener noreferrer';link.dataset.stop=v.id;
          const place=e.district+' '+e.place;
          row.append(link,button('⧉ '+place,async()=>{try{await navigator.clipboard.writeText(place);}catch{prompt(title,place);}}));
-         const near=[...index.values()].filter(a=>a!==e&&a.start<=date&&a.end>=date&&distance(a,e)<=1&&!stops.some(s=>index.get(s.id)===a)).sort((a,b)=>distance(a,e)-distance(b,e))[0];
-         if(near){
-           const alt=el('a','map-link','≤ 1 km · '+displayEvent(near,tr.get(near.id)).title+' ↗');
-           alt.href=mapLinks(near).google;alt.target='_blank';alt.rel='noopener noreferrer';row.append(alt);
-         }
+         const links=el('div','near-stops');row.append(links);
+         const draw=()=>{
+           links.replaceChildren();
+           const places=new Set<string>();
+           const list=[...index].filter(([id,a])=>available(a,date)&&a.start<=date&&a.end>=date&&distance(a,e)<=Number(radius.value)&&!stops.some(s=>s.id===id)).sort((a,b)=>distance(a[1],e)-distance(b[1],e));
+           for(const [,a] of list){
+             if(places.has(a.place))continue;
+             places.add(a.place);
+             const alt=el('a','map-link',distance(a,e).toFixed(1)+' km · '+displayEvent(a,tr.get(a.id)).title+' ↗');
+             alt.href=pathFor(a,lang);alt.target='_blank';alt.rel='noopener noreferrer';links.append(alt);
+             if(places.size===3)break;
+           }
+         };
+         nearby.push(draw);draw();
          if(previous){
+           total+=distance(e,previous);
            const walk=el('a','map-link','🚶 Google Maps ↗'),url=new URL(mapLinks(e).google);
            url.searchParams.set('origin',new URL(mapLinks(previous).google).searchParams.get('destination')!);
            url.searchParams.set('travelmode','walking');walk.href=url.href;walk.target='_blank';walk.rel='noopener noreferrer';row.append(walk);
@@ -78,6 +96,8 @@ export function routeMap(visits:Visit[],index:Map<string,CultureEvent>,lang:Loca
        }
        group.append(row);prev=p;
      });
+     const heading=group.querySelector('h3')!;
+     if(stops.length>1)heading.append(' · '+(Number.isFinite(total)&&stops.every(s=>index.has(s.id))?total.toFixed(1)+' km':missing));
      svg.append(markers);
      const zoom=Number(read("hiken:routeZoom"));if([1,1.5,2].includes(zoom))svg.style.width=zoom*100+"%";
      for(const scale of [1,1.5,2])group.prepend(button(scale+'×',()=>{svg.style.width=scale*100+'%';write('hiken:routeZoom',scale);}));

@@ -1,7 +1,7 @@
 import {budget} from './budget.ts';
 import {conflictText} from './journal.ts';
 import {saveImage,costLabel} from './plan-export.ts';
-import {routeMap} from './route-map.ts';
+
 
 import {retime,visitHistory,backupRows,pauseID,parseVisits,key,overlaps,sameVisit,suggest,fits,type Visit} from './visits.ts';
 export {parseVisits,overlaps} from './visits.ts';
@@ -83,25 +83,37 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
     for(const v of shared){
       const e=index.get(v.id);
       const toggle=el('input');toggle.type='checkbox';
-      toggle.disabled=visits.some(a=>sameVisit(a,v))||(!e&&v.id!==pauseID)||v.date<seoulToday()||!!e&&v.date>e.end;
+      toggle.disabled=visits.some(a=>sameVisit(a,v))||(!e&&v.id!==pauseID)||v.date<seoulToday()||!!e&&(v.date>e.end||v.date<e.start||!fits(e,v));
       const clash=visits.some(a=>overlaps(a,v))||shared.some(a=>a!==v&&overlaps(a,v));
       toggle.checked=!toggle.disabled&&!clash;
       if(toggle.checked)selected.add(v);
       toggle.onchange=()=>toggle.checked?selected.add(v):selected.delete(v);
-      const line=el('label','',v.date+' '+v.time+' · '+(e?displayEvent(e,translations.get(e.id)).title+' · '+costLabel([e],lang):v.id===pauseID?pause:missing)+(clash?' · '+conflict:'')+(v.date<seoulToday()||e&&v.date>e.end?' · '+invalid:''));
+      const line=el('label','',v.date+' '+v.time+' · '+(e?displayEvent(e,translations.get(e.id)).title+' · '+costLabel([e],lang):v.id===pauseID?pause:missing)+(e&&!fits(e,v)?' · '+warning:'')+(clash?' · '+conflict:'')+(v.date<seoulToday()||e&&v.date>e.end?' · '+invalid:''));
       line.prepend(toggle);preview.append(line);
     }
-    preview.append(button(load,()=>{
+    const accept=button(load,()=>{
+      if(!selected.size)return;
+      if([...selected].some(v=>visits.some(a=>overlaps(a,v))||[...selected].some(a=>overlaps(a,v)))&&!confirm(conflict))return;
       const next=[...visits,...shared.filter(v=>selected.has(v))];
       if(next.length>30){alert(limit);return;}
       visits=next;shared=[];history.replaceState(null,'',location.pathname+location.search);update();
-    }));box.append(preview);
+    });
+    accept.disabled=!selected.size;
+    preview.onchange=()=>{accept.disabled=!selected.size;};
+    preview.append(accept);box.append(preview);
   }
   const blocks:string[]=[];
   sync();box.append(back,forward);
   if(visits.length>1)box.append(button(sort,()=>{visits.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));update();}));
   visits.sort((a,b)=>a.date.localeCompare(b.date));
-  if(visits.length)box.append(routeMap(visits,index,lang,translations));
+  if(visits.length){
+    const place=el('div','pending-route');box.append(place);
+    void import('./route-map.ts').then(({routeMap})=>{
+      if(!place.isConnected)return;
+      const route=routeMap(visits,index,lang,translations);place.replaceWith(route);
+      if(box.hasAttribute('data-route')){route.open=true;box.removeAttribute('data-route');route.scrollIntoView({block:'center'});}
+    }).catch(()=>place.append(button(messages[lang].retry,()=>location.reload())));
+  }
   let day:HTMLDetailsElement;
   if(visits.length)box.append(button({ko:'보기 / 편집',en:'View / edit',ja:'表示・編集',es:'Ver / editar'}[lang],()=>box.classList.toggle('reading'),'edit-plan'));
   visits.forEach((v,i)=>{
@@ -111,6 +123,17 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
       if(v.date===seoulToday())summary.setAttribute('aria-current','date');
       const rows=visits.filter(a=>a.date===v.date&&a.id!==pauseID).map(a=>index.get(a.id));
       day.append(summary,el('p','',costLabel(rows,lang)),budget(v.date,rows,lang));box.append(day);
+      const stops=visits.filter(s=>s.date===v.date&&index.has(s.id)).sort((a,b)=>a.time.localeCompare(b.time));
+      if(stops.length>2&&!visits.some(s=>s.date===v.date&&!index.has(s.id))){
+        const optimize=button({ko:'이동 거리 줄이기',ja:'移動距離を短縮',en:'Shorten route',es:'Acortar ruta'}[lang],()=>{
+          const next=shorter(stops,index);
+          if(!next){optimize.disabled=true;optimize.textContent={ko:'더 짧은 경로 없음',ja:'短縮候補なし',en:'No shorter option',es:'Sin ruta más corta'}[lang];return;}
+          if(confirm(next.map(s=>s.time+' · '+displayEvent(index.get(s.id)!,translations.get(index.get(s.id)!.id)).title).join('\n'))){
+            stops.forEach((s,n)=>{s.id=next[n]!.id;s.note=next[n]!.note;s.duration=next[n]!.duration;});visits.sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));update();
+          }
+        },'shorten');
+        day.append(optimize);
+      }
     }
     const e=index.get(v.id), row=el('article','visit');
     const d=el('input');d.type='date';d.value=v.date;d.required=true;
@@ -229,4 +252,18 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
   if(visits.length>=30)box.append(el('small','',limit));
  }
  draw();return box;
+}
+
+export function shorter(rows:Visit[],index:Map<string,CultureEvent>){
+ const length=(list:Visit[])=>list.slice(1).reduce((sum,row,i)=>sum+distance(index.get(list[i]!.id)!,index.get(row.id)!),0);
+ let best=length(rows),choice:Visit[]|undefined;
+ for(let i=1;i<rows.length;i++)for(let j=i+1;j<rows.length;j++){
+   const list=rows.slice(),a=rows[i]!,b=rows[j]!;
+   list[i]={...b,time:a.time};list[j]={...a,time:b.time};
+   const km=length(list);
+   if(hoursOn(index.get(a.id)!,a.date).start===undefined||hoursOn(index.get(b.id)!,b.date).start===undefined)continue;
+   if(km>=best||!Number.isFinite(km)||list.some(v=>!fits(index.get(v.id)!,v)||list.some(u=>overlaps(u,v))))continue;
+   best=km;choice=list;
+ }
+ return choice;
 }

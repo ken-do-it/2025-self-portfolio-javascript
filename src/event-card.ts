@@ -50,6 +50,21 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   const link=el('a','',display.title); link.href=pathFor(e,locale);
   link.addEventListener('click',ev=>{ if(!ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey){ev.preventDefault();showDetail(e);} });
   title.replaceChildren(link);
+  const org=display.title.match(/^[【\[]([^】\]]{2,50})[】\]]\s*(.+)$/);
+  if(org){
+    link.textContent=org[2]!;
+    const source=el('small','organizer',org[1]!);source.lang=title.lang;title.before(source);
+  }
+  if(display.title.length>26||display.place.length>24){
+    const more={ko:'전체 보기',en:'Show more',ja:'全文表示',es:'Ver más'}[locale];
+    const toggle=button(more,()=>{
+      const open=article.classList.toggle('full-text');
+      toggle.textContent=open?{ko:'접기',en:'Less',ja:'閉じる',es:'Ver menos'}[locale]:more;toggle.setAttribute('aria-expanded',String(open));
+    },'expand-card');
+    toggle.setAttribute('aria-expanded','false');
+    toggle.setAttribute('aria-label',{ko:'제목과 장소 전체 보기',en:'Full title and venue',ja:'タイトルと会場の全文',es:'Título y lugar completos'}[locale]);
+    venue.after(toggle);
+  }
   if(visited)badges.append(el('span','badge',{ko:'방문 완료',en:'Visited',ja:'訪問済み',es:'Visitado'}[locale]));
   if(badges.children.length>3){const detail=Array.from(badges.children).slice(3);for(const node of detail)node.remove();venue.after(el('small','card-notes',detail.map(n=>n.textContent).join(' · ')));}
   const visit=selected&&suggest(e,selected,[],undefined,undefined,after,stay,until);

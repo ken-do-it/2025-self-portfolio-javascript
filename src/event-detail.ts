@@ -44,6 +44,12 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   const where=el('span','',e.place);
   facts.append(el('strong','',formatted(e.start)+(e.end===e.start?'':' – '+formatted(e.end))),where,
     el('span','',feeText(e,locale)+' · '+reservation(e,locale)));
+  const copyPlace=button({ko:'장소 복사',ja:'会場をコピー',en:'Copy venue',es:'Copiar lugar'}[locale],async()=>{
+    const value=[e.district,e.place].filter(Boolean).join(' ');
+    try{await navigator.clipboard.writeText(value);copyPlace.textContent='✓ '+t().place;}
+    catch{prompt(t().place,value);}
+  });
+  if(e.place)facts.append(copyPlace);
   dialog.append(heading,facts);
   const dl = el('dl');
   const values = { place: el('dd', '', e.place), fee: el('dd', '', e.fee || t().unknown), audience: el('dd', '', e.audience || t().unknown), time: el('dd', '', e.time || t().unknown) };
@@ -51,7 +57,15 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   for (const key of ['time', 'fee', 'place', 'audience'] as const) { if(!e[key]||key==='fee'&&e.fee.trim()==='무료')continue; dl.append(el('dt', '', key === 'time' ? x().time : t()[key]), values[key]); }
   const description = el('p', 'program', e.description || summary(e,locale)); description.lang = e.description?'ko':locale;
   dl.prepend(el('dt','',{ko:'관람 안내',en:'Admission',ja:'観覧案内',es:'Acceso'}[locale]),el('dd','fee-summary',feeText(e,locale)+' · '+reservation(e,locale)));
-  dialog.append(dl, el('h3', '', x().description), description);
+  const origin=el('small','source-label');
+  const provenance=(translated=false)=>{
+    origin.textContent=!e.description?{ko:'행사 정보로 만든 요약',en:'Summary from event details',ja:'イベント情報の要約',es:'Resumen de la ficha'}[locale]:
+      translated?x().machine:{ko:'서울시 원문',en:'Original · Seoul',ja:'ソウル市の原文',es:'Original de Seúl'}[locale];
+  };
+  provenance();
+  dialog.append(dl, el('h3', '', x().description),origin, description);
+  const missing=[!e.time&&x().time,!e.free&&!e.fee&&t().fee,!e.audience&&t().audience].filter(Boolean);
+  if(missing.length)facts.append(el('small','',t().unknown+' · '+missing.join(' · ')));
   if(/휴관|휴무|사전\s*예약|예약\s*필수/.test([e.time,e.description,e.fee].join(' '))){
     dl.before(el('p','visit-note',{ko:'방문 전 휴관일·예약 조건을 공식 안내에서 확인하세요.',en:'Check closures and booking requirements before visiting.',ja:'休館日と予約条件を公式サイトでご確認ください。',es:'Consulta los cierres y requisitos de reserva antes de ir.'}[locale]));
   }
@@ -63,6 +77,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
       const fields = showingTranslation ? translated : {};
       const display = displayEvent(e, fields);
       where.textContent=display.place;where.lang=fields.place?locale:'ko';heading.textContent = display.title; heading.lang = fields.title !== undefined ? locale : 'ko';
+      provenance(!!fields.description);
       description.textContent = display.description || summary(display,showingTranslation?locale:'ko'); description.lang = fields.description !== undefined || (!display.description && showingTranslation) ? locale : 'ko';
       for (const key of ['time', 'fee', 'place', 'audience'] as const) {
         values[key].textContent = display[key] || t().unknown;
@@ -160,3 +175,5 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   dialog.addEventListener('click', ev => { if (ev.target === dialog) { const r = dialog.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) dialog.close(); } });
   document.body.append(dialog); dialog.showModal(); return dialog;
 }
+
+export {attachPlan} from './detail-plan.ts';
