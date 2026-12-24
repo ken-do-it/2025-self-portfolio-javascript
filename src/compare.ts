@@ -112,7 +112,7 @@ export function compare(host:HTMLElement,grid:HTMLElement,rows:CultureEvent[],ev
      update();
    },'compare-toggle');
    btn.setAttribute('aria-label',label+' · '+displayEvent(row,tr.get(row.id)).title);
-   body.append(btn);
+   body.querySelector('.card-controls')!.append(btn);
  });
  update(false);
  const match=location.hash.match(/^#compare=([a-f0-9]{16}(?:,[a-f0-9]{16}){0,2})$/);

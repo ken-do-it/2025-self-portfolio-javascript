@@ -123,7 +123,7 @@ export function attachPlan(dialog:HTMLDialogElement,event:CultureEvent,date:stri
     const dateField=el('label','',messages[locale].date),startField=el('label','',startText+' · KST'),stay=el('label','stay-field',length.getAttribute('aria-label')!);
     dateField.append(day);startField.append(time,sessions);stay.append(length,custom);
     panel.append(dateField,startField,stay,finish,message,alternate,btn);
-    fold.append(el('summary','',visitText),panel);dialog.querySelector('dl')!.before(guide,fold);
+    fold.append(el('summary','',visitText),panel);dialog.querySelector('.map-panel')!.before(guide,fold);
     refresh();
     let previous=seoulToday();
     function tick(){

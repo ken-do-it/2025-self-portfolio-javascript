@@ -44,7 +44,7 @@ export function recommend(events: CultureEvent[], saved: Set<string>, recent: Cu
       + (available(e,today) ? 3 : e.start<=today?-8:0) + Number(e.free) + Number(!!e.image)+(venues.has(e.place)?5:0)+(e.start>=today&&e.start<=soon?2:0)
   })).sort((a,b) => b.score-a.score || a.e.end.localeCompare(b.e.end) || a.e.id.localeCompare(b.e.id));
   if(translated)pool.sort((a,b)=>Number(!!translated.get(b.e.id)?.title)-Number(!!translated.get(a.e.id)?.title));
-  if(turn&&pool.length>1)pool.push(...pool.splice(0,turn%pool.length));
+  if(turn&&pool.length>1)pool.push(...pool.splice(0,(turn*(pool.length>4&&pool.length%2?4:1))%pool.length));
   const picks: CultureEvent[] = [];
   const enough=translated && pool.filter(p=>!seen.has(p.e.id)&&translated.get(p.e.id)?.title).length>=4;
   for (const {e} of pool) {
@@ -114,7 +114,10 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
       write('hiken:preferences',[area||'',cap||'',stay||'',0]);write('hiken:topic',topic);write('hiken:focus',focusId);
       write('hiken:omit',[...excluded]);write('hiken:weekend',weekends);refresh();
     },'primary apply-picks');
-    const preview=()=>apply.textContent={ko:'적용',en:'Apply',ja:'適用',es:'Aplicar'}[locale]+' · '+candidates().length;
+    const preview=()=>{
+      const n=candidates().length;
+      apply.textContent={ko:'적용 · 후보',en:'Apply · Matches',ja:'適用 · 候補',es:'Aplicar · Opciones'}[locale]+' '+n+' → '+Math.min(n,4);
+    };
     const head=el('summary');prefs.append(head);
     const buttons:HTMLButtonElement[]=[];
     topics[locale].slice(0,locale==='ko'?5:6).forEach((name,i)=>{
@@ -131,7 +134,7 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
     }
     const toggleWeekend=button(weekendLabel,()=>{weekends=!weekends;toggleWeekend.setAttribute('aria-pressed',String(weekends));preview();});
     toggleWeekend.setAttribute('aria-pressed',String(weekends));
-    prefs.append(toggleWeekend);
+    prefs.append(el('p','',c.picks),toggleWeekend);
     const focus=el('select','pick-focus');
     focus.setAttribute('aria-label',c.picks);
     const options={
@@ -153,11 +156,11 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
     const district=select(messages[locale].district,[...new Set(events.map(e=>e.district).filter(Boolean))].sort(),area,v=>area=v);
     select(messages[locale].fee,['0 KRW','10000 KRW','30000 KRW'],cap,v=>cap=v);
     select({ko:'관람 시간',ja:'滞在時間',en:'Duration',es:'Duración'}[locale],['30 min','60 min','90 min','120 min'],stay,v=>stay=v);
-    head.textContent=[c.picks,topics[locale][topic],focusId?options[focusId]:'',area?district.selectedOptions[0]?.text:'',cap,stay].filter(Boolean).join(' · ');
+    head.textContent=[{ko:'취향 설정',ja:'好み',en:'Preferences',es:'Preferencias'}[locale],topic?topics[locale][topic]:'',focusId?options[focusId]:'',area?district.selectedOptions[0]?.text:'',cap,stay].filter(Boolean).join(' · ');
     const original=[area,cap,stay,(Number(turn)||0)+1];
     prefs.append(apply,button({ko:'취소',en:'Cancel',ja:'取消',es:'Cancelar'}[locale],refresh,'cancel-picks'));
     prefs.ontoggle=()=>{if(prefs.open)preview();};
-    section.append(prefs,button('↻ '+c.picks,()=>{write('hiken:preferences',original);refresh();},'rotate-picks'));
+    const rotate=button('↻',()=>{write('hiken:preferences',original);refresh();},'rotate-picks');rotate.setAttribute('aria-label',{ko:'다른 추천 보기',en:'Refresh picks',ja:'別のおすすめ',es:'Otras sugerencias'}[locale]);bar.append(rotate);section.append(prefs);
   }
   const list=el('div','shelf-list');
   const interests=[...recent,...events.filter(e=>saved.has(e.id))];
@@ -192,7 +195,7 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
     const title=el('strong','',displayEvent(e,translations.get(e.id)).title);
     title.lang=translations.get(e.id)?.title ? locale : 'ko';
     const meta=el('small','',[districtName(e.district,locale),e.end<today ? c.ended : formatEventDate(e.start,locale,{month:'short',day:'numeric'}) + (e.start===e.end ? '' : ' – '+formatEventDate(e.end,locale,{month:'short',day:'numeric'}))].filter(Boolean).join(' · '));
-    item.append(poster,meta,title);
+    item.append(poster,title,meta);
     if(historyMode){ list.append(item);continue; }
     const reason=preferred.includes(e)?'★ 4+ · '+labels[3]:interests.some(i=>e.place&&i.place===e.place)?({ko:"관심 장소",en:"Venue of interest",ja:"気になる会場",es:"Lugar de interés"}[locale]):weekends && firstDay(e,range.date,range.until)?weekendLabel:
       free&&e.free?{ko:'무료 행사 선호',en:'Free events you like',ja:'無料イベント優先',es:'Preferencia por eventos gratis'}[locale]:

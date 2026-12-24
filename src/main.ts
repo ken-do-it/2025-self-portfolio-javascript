@@ -107,7 +107,7 @@ async function showDetail(event: CultureEvent,preferred=ui._filters.stay,plan=fa
       const other=ui._currentList[index+offset];
       if(other)nav.append(button(labels[offset<0?0:1],()=>{dialog.close();showDetail(other);}));
     }
-    dialog.querySelector('.detail-actions')?.before(nav);
+    dialog.append(nav);
   }
   const fav=button('',()=>{
     bookmark(event,fav);
@@ -243,6 +243,7 @@ function refreshTime(){
    renderedDay=day;
    void load();
  }else if(ui._homeMode&&!document.querySelector('.shelf :focus,.shelf details[open]')){
+   document.querySelectorAll('.feature-time,.culture-stats').forEach(node=>node.dispatchEvent(new Event('refresh-time')));
    updateShelf();
  }else if(!ui._homeMode&&!ui._filters.saved&&ui._view==='list'&&!document.querySelector('#results :focus')){
    if(ui._filters.stay||ui._filters.open||/지금|open now|営業中|abierto ahora/i.test(ui._filters.query))renderResults();

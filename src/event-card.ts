@@ -11,9 +11,6 @@ import { districtName } from './districts.ts';
 import { safeUrl, seoulToday } from './events.ts';
 import { displayEvent, translationCopy } from './translations.ts';
 import { period,formatEventDate } from './format.ts';
-const measures=new WeakMap<Element,()=>void>();
-let observer:ResizeObserver|undefined;
-export function clearCardObservers(){observer?.disconnect();}
 export function eventCard(e: CultureEvent, locale: Locale, translations: TranslationMap, saved: Set<string>,
   bookmark: (e: CultureEvent, b: HTMLButtonElement) => void, showDetail: (e: CultureEvent,stay?:number,plan?:boolean) => void,selected=seoulToday(),visited=false,after=0,until=e.end,stay=60) {
   const t = () => messages[locale];
@@ -26,11 +23,11 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   if (safeUrl(e.image, true)) { const img = el('img'); img.src = safeUrl(e.image, true); img.alt = '';img.addEventListener('load',()=>poster.classList.add('loaded'),{once:true}); img.loading = 'lazy'; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; img.addEventListener('error', () => img.remove()); poster.append(img); }
   const save = button(saved.has(e.id) ? '♥' : '♡', () => bookmark(e, save), 'bookmark');
   save.dataset.event=slug(e);
-  save.setAttribute('aria-label', saved.has(e.id) ? t().unsave : t().save); save.setAttribute('aria-pressed', String(saved.has(e.id))); poster.append(save);
+  save.setAttribute('aria-label', saved.has(e.id) ? t().unsave : t().save); save.setAttribute('aria-pressed', String(saved.has(e.id)));
   const body = el('div', 'card-body'); const badges = el('div', 'badges'); badges.append(el('span', 'badge', t()[e.category])); badges.append(el('span',e.free?'badge free':'badge paid',feeText(e,locale)));
   const title = el('h3', '', display.title); title.lang = fields?.title !== undefined ? locale : 'ko'; const venue = el('p', 'venue', display.place); venue.lang = fields?.place !== undefined ? locale : 'ko';
   if (locale !== 'ko' && fields?.title === undefined) badges.append(el('span', 'translation-pending', translationCopy[locale].pending));
-  body.append(badges, title, el('p', 'dates', period(e.start,e.end,locale,sameYear)), venue, button(`${t().detail} ↗`, () => showDetail(e), 'detail-link'));
+  body.append(badges,save,title, el('p', 'dates', period(e.start,e.end,locale,sameYear)), venue);
   const days = Math.round((Date.parse(e.end) - Date.parse(seoulToday())) / 86400000);
   const state = days < 0 ? {ko:'종료',en:'Ended',ja:'終了',es:'Finalizado'}[locale]
     : days === 0 ? {ko:'오늘 종료',en:'Ends today',ja:'本日終了',es:'Último día'}[locale]
@@ -45,35 +42,20 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   if(h.booking)badges.append(el('span','badge',labels.book));
   if(h.holiday)badges.append(el('span','badge',labels.holiday));
   if(state&&badges.querySelector('.time-status')?.textContent===state)badges.querySelector('.time-status')?.remove();
-  if (state) badges.append(el('span','badge end-badge',state));
+  if (state) badges.children[1]!.after(el('span','badge end-badge',state));
   if (e.district) venue.before(el('p','district-name', districtName(e.district,locale)));
   article.addEventListener('click', ev => {
-    if (ev.target instanceof Element && !ev.target.closest('button,a') && !window.getSelection()?.toString()) showDetail(e);
+    if (ev.target instanceof Element && !ev.target.closest('button,a,details') && !window.getSelection()?.toString()) showDetail(e);
   });
   const link=el('a','',display.title); link.href=pathFor(e,locale);
   link.addEventListener('click',ev=>{ if(!ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey){ev.preventDefault();showDetail(e);} });
   title.replaceChildren(link);
-  const org=display.title.match(/^[【\[]([^】\]]{2,50})[】\]]\s*(.+)$/);
-  if(org){
-    link.textContent=org[2]!;
-    const source=el('small','organizer',org[1]!);source.lang=title.lang;title.before(source);
-  }
-  {
-    const more={ko:'전체 보기',en:'Show more',ja:'全文表示',es:'Ver más'}[locale];
-    const toggle=button(more,()=>{
-      const open=article.classList.toggle('full-text');
-      toggle.textContent=open?{ko:'접기',en:'Less',ja:'閉じる',es:'Ver menos'}[locale]:more;toggle.setAttribute('aria-expanded',String(open));
-    },'expand-card');
-    toggle.setAttribute('aria-expanded','false');
-    toggle.setAttribute('aria-label',{ko:'제목과 장소 전체 보기',en:'Full title and venue',ja:'タイトルと会場の全文',es:'Título y lugar completos'}[locale]);
-    toggle.hidden=true;venue.after(toggle);
-    const measure=()=>{toggle.hidden=!article.classList.contains('full-text')&&![link,venue,...body.querySelectorAll('.organizer')].some(n=>n.scrollHeight>n.clientHeight+1);};
-    measures.set(body,measure);
-    observer??=new ResizeObserver(rows=>requestAnimationFrame(()=>{for(const r of rows)if(r.target.isConnected)measures.get(r.target)?.();}));
-    observer.observe(body);
-  }
+  const actions=el('details','card-controls');
+  const menu=el('summary','','•••');menu.setAttribute('aria-label',t().detail+' · '+display.title);
+  actions.append(menu);
+  link.textContent=display.title.replace(/^[【\[][^】\]]{2,50}[】\]]\s*(?=.)/,'');
   if(visited)badges.append(el('span','badge',{ko:'방문 완료',en:'Visited',ja:'訪問済み',es:'Visitado'}[locale]));
-  if(badges.children.length>3){const detail=Array.from(badges.children).slice(3);for(const node of detail)node.remove();venue.after(el('small','card-notes',detail.map(n=>n.textContent).join(' · ')));}
+  if(badges.children.length>3){const detail=Array.from(badges.children).slice(3);for(const node of detail)node.remove();actions.append(el('small','card-notes',detail.map(n=>n.textContent).join(' · ')));}
   const visit=selected&&suggest(e,selected,[],undefined,undefined,after,stay,until);
   if(visit){
     const label={ko:'방문 계획',en:'Plan visit',ja:'訪問予定',es:'Planificar'}[locale];
@@ -85,11 +67,8 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
       if(!next)planButton.remove();
       else planButton.textContent=label+' · '+shortDate(next.date)+' '+next.time;
     });
-    venue.after(planButton);
+    actions.append(planButton);
   }
-  const actions=el('div','card-controls');
-  actions.append(body.querySelector('.detail-link')!);
-  const plan=body.querySelector('.card-plan');if(plan)actions.append(plan);
   body.append(actions);
-  article.append(poster, body); return article;
+  article.append(poster,body);return article;
 }

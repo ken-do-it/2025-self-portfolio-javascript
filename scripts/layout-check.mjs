@@ -19,15 +19,27 @@ try{
    const issues=await p.evaluate(()=>{
     const failures=[];
     if(document.documentElement.scrollWidth>innerWidth)failures.push('body');
-    for(const e of document.querySelectorAll('.search,.shortcuts,.view-toggle,.event-card,.dock,.detail-dialog[open],.topics[open]')){
+    for(const e of document.querySelectorAll('.search,.shortcuts,.display-mode,.event-card,.dock,.detail-dialog[open],.topics[open]')){
      const r=e.getBoundingClientRect();
      if(r.width&&(r.left< -1||r.right>innerWidth+1))failures.push(e.className);
+    }
+    for(const title of document.querySelectorAll('.event-card h3 a,.detail-dialog h2')){
+     const r=title.getBoundingClientRect();
+     if(r.width&&(r.right>innerWidth+1||title.scrollHeight>title.clientHeight+2&&title.clientHeight))failures.push('clipped title');
+    }
+    for(const card of document.querySelectorAll('.event-card')){
+     const r=card.querySelector('.poster').getBoundingClientRect();
+     const heart=card.querySelector('.bookmark').getBoundingClientRect();
+     if(r.width&&heart.left<r.right-1&&heart.top<r.bottom-1)failures.push('covered poster');
     }
     return failures;
    });
    assert.deepEqual(issues,[],[lang,label,width,height,scale,issues].join(' '));
   };
   for(const w of [320,390,768,1280])await check('home',w);
+  await check('home',390,820);
+  const aboveDock=await p.evaluate(()=>document.querySelector('.pick strong').getBoundingClientRect().top<document.querySelector('.dock').getBoundingClientRect().top);
+  assert.ok(aboveDock,lang+' recommendations hidden by navigation');
   await p.locator('.topics summary').click();
   await check('preferences',320);
   await p.locator('.cancel-picks').click();
@@ -35,6 +47,8 @@ try{
   await p.locator('.search button').first().click();
   await p.waitForSelector('.event-card');
   for(const w of widths)await check('results',w);
+  await check('compact',390,820);
+  assert.ok(await p.evaluate(()=>document.querySelector('.event-card:nth-child(2) .venue').getBoundingClientRect().bottom<document.querySelector('.dock').getBoundingClientRect().top),lang+' second venue below fold');
   await check('landscape',740,360);
   await p.locator('.mode').click();
   for(const n of [1,1.25,1.5,2])await check('dark',320,720,n);

@@ -10,7 +10,7 @@ import { districtName } from './districts.ts';
 import { discovery } from './discovery.ts';
 import { messages, type Locale } from './i18n.ts';
 import { displayEvent, type TranslationMap } from './translations.ts';
-import { el,button } from './dom.ts';
+import { el,button,venueCopy } from './dom.ts';
 
 function svg<K extends keyof SVGElementTagNameMap>(tag:K, attrs:Record<string,string|number>) {
   const node=document.createElementNS('http://www.w3.org/2000/svg',tag);
@@ -268,7 +268,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
         const group=venues.get(e.district+'|'+(e.place.trim()||e.id))!;
         if(group[0]===e&&e.place.trim()){
           const name=displayEvent(e,translations.get(e.id)).place;
-          const head=el('div','venue-group');head.append(favorite(e.district+'|'+e.place.trim(),name));
+          const head=el('div','venue-group');head.append(favorite(e.district+'|'+e.place.trim(),name),venueCopy(e,locale));
           if(group.length>1)head.append(button(String(group.length)+' ↗',()=>rows(group),'venue-only'));
           if(e.latitude!==undefined&&e.longitude!==undefined){
             const around={ko:'이 장소 주변',en:'Near this venue',ja:'会場周辺',es:'Cerca del recinto'}[locale];
@@ -285,7 +285,8 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
           map.querySelectorAll('g[role=button]').forEach((g,i)=>g.classList.toggle('venue-focus',i===pin));
         };
         row.onblur=row.onpointerleave=()=>map.querySelector('.venue-focus')?.classList.remove('venue-focus');
-        card.append(row,fav,route);panel.append(card);
+        card.append(row,fav,route);
+        row.addEventListener('click',()=>{panel.querySelector('.map-event[aria-current]')?.removeAttribute('aria-current');row.setAttribute('aria-current','true');});panel.append(card);
       }
       offset+=20;
       if(offset<sorted.length)panel.append(next);

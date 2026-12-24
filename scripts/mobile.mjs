@@ -48,7 +48,7 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         await click('.pick');await visible('dialog[open]');
         await visible('.detail-facts');if(!await first('.visit-picker').isVisible())await click('.visit-section summary');await visible('.visit-picker');assert.equal(await p.locator('.visit-picker select:not([hidden]):not(:has(option))').count(),0);await fit();await click('.save-detail');await visible('.save-detail[aria-pressed=true]');
         await p.goBack({waitUntil:'commit'});await first('.detail-dialog').waitFor({state:'detached'});
-        await click('.shelf-tabs button:last-child');await visible('.pick');
+        await click('.shelf-tabs button:nth-child(2)');await visible('.pick');
         await click('.clear-recent');assert.equal(await p.locator('.pick').count(),0);
         await click(width<=700?'.dock button:last-child':'.nav-links button:last-child');
         await visible('.bookmark[aria-pressed=true]');
@@ -92,8 +92,8 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         const search=first('input[type=search]');
         await search.fill({ko:'전시 90분',en:'exhibition 90 minutes',ja:'展示 90分',es:'exposición 90 minutos'}[lang]);
         await click('.search button');await visible('.event-card');assert.equal(await first('.stay-filter').inputValue(),'90');await fit();
-        if(await first('.event-card button').count()&&await p.locator('.event-card button').filter({hasText:/訪問予定|방문 계획|Plan visit|Planificar/}).count()){
-          await p.locator('.event-card button').filter({hasText:/訪問予定|방문 계획|Plan visit|Planificar/}).first().click();
+        if(await p.locator('.event-card button').filter({hasText:/訪問予定|방문 계획|Plan visit|Planificar/}).count()){
+          await p.locator('.event-card').filter({hasText:/訪問予定|방문 계획|Plan visit|Planificar/}).first().locator('summary').click();await p.locator('.event-card button').filter({hasText:/訪問予定|방문 계획|Plan visit|Planificar/}).first().click();
           await visible('.visit-picker');await click('.detail-dialog .close');await p.waitForURL(u=>!u.pathname.startsWith('/events/'),{waitUntil:'commit'});
         }
         const count90=await first('.result-count').innerText();
@@ -108,19 +108,19 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         await click('.reset');await click('.open-filter');await fit();await click('[data-area=마포구]');await click('.genres button:nth-child(2)');await click('.apply-filter');
         assert.equal(await first('.result-count').textContent(),mapo);
         await click('.reset');
-        await click('.quick button:last-child');await click('.open-filter');await click('.genres button:nth-child(3)');await click('.apply-filter');
+        if(width<=760)await click('.tool-menu>summary');await click('.quick button:last-child');await click('.open-filter');await click('.genres button:nth-child(3)');await click('.apply-filter');
         const expected=await first('.result-count').textContent();
         await click('.reset');
         await first('input[type=search]').fill(query);
         await click('.search button');
         assert.equal(await first('.result-count').textContent(),expected);
-        await click('.tool-menu>summary');await click('.search-tools>button:nth-child(2)');await visible('.search-tools details[open]');
+        await click('.tool-menu>summary');await click('.search-tools>button:nth-of-type(2)');await visible('.search-tools details[open]');
         await click('.reset');await click('.tool-menu>summary');await click('.search-tools summary');await click('.search-tools details button');
         assert.equal(await first('input[type=search]').inputValue(),query);
-        await click('.reset');await click('.formats button:first-child');await fit();await click('.formats button:last-child');
-        await visible('.compare-toggle');
+        await click('.reset');await first('.display-mode').selectOption('posters');await fit();await first('.display-mode').selectOption('list');
+        await click('.event-card summary');await visible('.compare-toggle');
         if(await p.locator('.compare-toggle').count()>=3){
-          for(let n=1;n<=3;n++)await click('.event-card:nth-child('+n+') .compare-toggle');
+          for(let n=1;n<=3;n++){if(n>1)await click('.event-card:nth-child('+n+') summary');await click('.event-card:nth-child('+n+') .compare-toggle');}
           await click('.compare-open');await visible('.compare-columns');
           await first('.compare-dialog select').selectOption('90');
           assert.equal(await p.locator('.compare-columns .slot').count(),3);
@@ -138,7 +138,7 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
           if(width<=760)assert.ok(await first('.compare-dialog details').evaluate(d=>d.scrollWidth<=d.clientWidth+1),'comparison table width');
           await click('.compare-dialog .close');await click('.compare-strip button:last-child');
         }
-        await click(width<=700?'.dock button:nth-child(3)':'.view-toggle button:last-child');
+        if(width<=700)await click('.dock button:nth-child(3)');else await first('.display-mode').selectOption('map');
         await visible('.map-board g');await fit();
         await click('.venue-near');await first('.radius').selectOption('2');await fit();
         await click('.map-board g');await visible('.map-hint strong');
@@ -161,12 +161,12 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         await click('.map-event');await visible('dialog[open]');await fit();await click('.detail-dialog .close');
         await p.waitForURL(u=>u.searchParams.has('district'),{waitUntil:'commit'});
         await p.reload({waitUntil:'domcontentloaded'});await visible('.map-hint strong');
-        await click('.view-toggle button:first-child');await visible('.event-grid');
+        await first('.display-mode').selectOption('list');await visible('.event-grid');
         assert.equal(await first('.result-count').textContent(),total);
         assert.equal(new URL(p.url()).searchParams.get('district'),district);
         await p.goBack({waitUntil:'commit'});await visible('.map-hint strong');
         await p.goForward({waitUntil:'commit'});await visible('.event-grid');
-        await click('.view-toggle button:nth-child(2)');await visible('.calendar');
+        await first('.display-mode').selectOption('calendar');await visible('.calendar');
         await p.setViewportSize({width:Math.max(700,width),height:390});await fit();
         await fit();assert.deepEqual(errors,[]);
         console.log('PASS',engine.name(),width,lang,y,expected,district,total);

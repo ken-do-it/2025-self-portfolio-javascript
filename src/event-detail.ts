@@ -1,7 +1,7 @@
+import {venueCopy} from './dom.ts';
 import {reservation} from './hours.ts';
 import {feeText} from './pricing.ts';
 import {read,write} from './preferences.ts';
-import {seoulToday} from './events.ts';
 import type { CultureEvent } from './events.ts';
 import {hours,hourLabels} from './hours.ts';
 import { safeUrl } from './events.ts';
@@ -44,12 +44,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   const where=el('span','',e.place);
   facts.append(el('strong','',period(e.start,e.end,locale)),where,
     el('span','',feeText(e,locale)+' · '+reservation(e,locale)));
-  const copyPlace=button({ko:'장소 복사',ja:'会場をコピー',en:'Copy venue',es:'Copiar lugar'}[locale],async()=>{
-    const value=[e.district,e.place].filter(Boolean).join(' ');
-    try{await navigator.clipboard.writeText(value);copyPlace.textContent='✓ '+t().place;}
-    catch{prompt(t().place,value);}
-  });
-  if(e.place)facts.append(copyPlace);
+  if(e.place)facts.append(venueCopy(e,locale));
   dialog.append(heading,facts);
   const dl = el('dl');
   const values = { place: el('dd', '', e.place), fee: el('dd', '', e.fee || t().unknown), audience: el('dd', '', e.audience || t().unknown), time: el('dd', '', e.time || t().unknown) };
@@ -162,18 +157,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   actions.append(button(directions,()=>{map.scrollIntoView({block:'center'});mapActions.querySelector('a')?.focus({preventScroll:true});}));
   const url = safeUrl(e.url);
   if (url) { const a = el('a', 'primary', `${t().official} ↗`); a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; actions.append(a); }
-  const jump=el('nav','detail-jump');
-  const [info,visit]=({ko:['정보','방문'],en:['Info','Visit'],ja:['情報','訪問'],es:['Datos','Visita']} as const)[locale];
-  for(const [name,target] of [[info,'dl'],[visit,'.visit-picker'],[x().map,'.map-panel'],[related,'.related']] as const){
-    if(target==='.related'&&!nearby.length||target==='.visit-picker'&&e.end<seoulToday())continue;
-    jump.append(button(locale==='es'?(target==='.map-panel'?'Mapa':target==='.related'?'Zona':name):name,()=>{
-      const section=dialog.querySelector<HTMLElement>(target);
-      if(section?.parentElement instanceof HTMLDetailsElement)section.parentElement.open=true;
-      if(section){section.tabIndex=-1;section.focus();section.scrollIntoView({block:'center'});}
-    }));
-  }
-  (dialog.querySelector('.detail-facts')||heading).after(jump);
-  dialog.append(actions);
+  facts.after(actions);
   dialog.addEventListener('close', () => { controller.abort(); dialog.remove(); });
   dialog.addEventListener('click', ev => { if (ev.target === dialog) { const r = dialog.getBoundingClientRect(); if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) dialog.close(); } });
   document.body.append(dialog); dialog.showModal(); return dialog;

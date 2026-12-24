@@ -7,7 +7,7 @@ import {discovery} from './discovery.ts';
 import {parseState} from './navigation.ts';
 import {slug} from './share.ts';
 import {read, write, storageFailed} from './preferences.ts';
-import {eventCard,clearCardObservers} from './event-card.ts';
+import {eventCard} from './event-card.ts';
 import {renderCalendar} from './calendar.ts';
 import {conflictingDate, filterEvents, seoulToday} from './events.ts';
 import {el, button} from './dom.ts';
@@ -26,15 +26,18 @@ export function renderResultsView({renderResults, render, reset, apply, syncUrl,
 
   document.querySelector('.clear-stay')?.remove();
   if(ui._filters.stay&&ui._view!=='list')document.querySelector('.filter-row>.chips')?.prepend(button(ui._filters.stay+' min ×',()=>{ui._filters.stay=undefined;syncUrl(true);render();},'clear-stay'));
-  const activeCount=[ui._filters.stay,ui._filters.query,ui._filters.date,ui._filters.free,ui._filters.paid,ui._filters.open,ui._filters.walk,ui._filters.translated,ui._filters.district,ui._filters.ongoing,ui._filters.category!=='all',...(ui._filters.areas||[])].filter(Boolean).length;
+  const compact=Boolean(read('hiken:compact')??matchMedia('(max-width:700px)').matches);
+  const views=document.querySelector<HTMLSelectElement>('.display-mode');
+  if(views)views.value=ui._view==='list'&&!compact?'posters':ui._view;
+  const activeCount=[ui._filters.stay,ui._filters.date,ui._filters.free,ui._filters.paid,ui._filters.open,ui._filters.walk,ui._filters.translated,ui._filters.district,ui._filters.ongoing,ui._filters.category!=='all',...(ui._filters.areas||[])].filter(Boolean).length;
   const resetButton=document.querySelector<HTMLButtonElement>('.filter-row .reset');
-  if(resetButton)resetButton.hidden=!activeCount;
+  if(resetButton)resetButton.hidden=!activeCount&&!ui._filters.query;
   const opener=document.querySelector<HTMLButtonElement>('.open-filter');
   if(opener){
     opener.dataset.title??=opener.textContent||'';
     opener.textContent=opener.dataset.title+(activeCount?' · '+activeCount:'');
   }
-  const host = document.querySelector<HTMLElement>('#results')!; clearCardObservers();host.replaceChildren();delete host.dataset.section;
+  const host = document.querySelector<HTMLElement>('#results')!; host.replaceChildren();delete host.dataset.section;
   if (storageFailed) host.append(el('p', 'notice', t().storage));
   if (ui._loading) { host.append(el('div', 'state skeleton', t().loading)); host.setAttribute('aria-busy', 'true'); return; }
   host.setAttribute('aria-busy', 'false');
@@ -167,7 +170,7 @@ export function renderResultsView({renderResults, render, reset, apply, syncUrl,
         if(count&&name!=='0 min')empty.append(button(name+' × · '+count,()=>{ui._filters=variant;ui._page=1;syncUrl(true);render();},'relax'));
       }
     }
-    if(ui._filters.query && activeCount>1){
+    if(ui._filters.query && activeCount>0){
       empty.append(button({ko:'검색어만 유지',en:'Search without filters',ja:'検索語だけで探す',es:'Buscar sin filtros'}[ui._locale],()=>{
         ui._filters={...parseState('').filters,query:ui._filters.query,saved:ui._filters.saved};ui._page=1;syncUrl(true);render();
       }));
@@ -206,22 +209,12 @@ export function renderResultsView({renderResults, render, reset, apply, syncUrl,
     return;
   }
   const grid = el('div', 'event-grid');
-  const modes=el('div','formats');
-  const choices={ko:['포스터','목록형'],en:['Posters','Compact'],ja:['ポスター','リスト'],es:['Carteles','Compacta']}[ui._locale];
-  let compact=read('hiken:compact')??matchMedia('(max-width:700px)').matches;
-  function paint(){
-    grid.classList.toggle('compact',!!compact);
-    Array.from(modes.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===Number(compact))));
-  }
-  choices.forEach((name,i)=>{
-    const option=button(i?'☰':'▦',()=>{compact=i===1;write('hiken:compact',compact);paint();});
-    option.title=name;option.setAttribute('aria-label',name);modes.append(option);
-  });
-  paint();
+  grid.classList.toggle('compact',compact);
   const stayControl=host.querySelector('.stay-filter');
   if(stayControl&&!ui._filters.saved){
-    const strip=el('div','list-options');count.before(strip);strip.append(count,stayControl,modes);
-  }else host.append(modes); const pages = Math.ceil(result.length / 12); ui._page = Math.min(ui._page, pages); syncUrl();
+    const strip=el('div','list-options');count.before(strip);strip.append(count,stayControl);
+  }
+  const pages = Math.ceil(result.length / 12); ui._page = Math.min(ui._page, pages); syncUrl();
   const visited=new Set(entries(read('hiken:journal')).filter(row=>row.date).map(row=>row.id));
   const after=afterMinute(ui._filters.query),windowDates=visitWindow(ui._filters,now);
   const shown=result.slice((ui._page-1)*12,ui._page*12);

@@ -55,11 +55,11 @@ export function renderView({render, renderResults, reset, apply, syncUrl, curren
     stats.querySelectorAll('button').forEach((node,i)=>node.onclick=()=>{
       exploreMode();ui._filters={...parseState('').filters,date:i===0?today:'',stay:i===0?60:undefined,free:i===1};ui._view=i===2?'map':'list';ui._page=1;syncUrl(true);render();focusResults();
     });
-    main.append(stats);
+
     if(ui._stale||ui._offline)main.append(button(ui._offline?x().offline:x().stale,()=>void load(),'notice'));
   }
   if (ui._homeMode && !ui._loading && !ui._error) {
-    const placeholder=el('div'); placeholder.id='shelf'; main.append(placeholder);
+    const placeholder=el('div'); placeholder.id='shelf'; main.append(placeholder,stats);
   }
   main.append(collectionsPanel(ui._locale,(theme,name)=>{
       exploreMode();
@@ -124,7 +124,16 @@ export function renderView({render, renderResults, reset, apply, syncUrl, curren
   const sortSelect = el('select','result-sort'); sortSelect.setAttribute('aria-label', x().sort);
   for (const key of ['ending', 'starting', 'newest','price'] as const) { const option = el('option', '', ({ending:['종료순','Ending','終了順','Fin'],starting:['시작순','Starting','開始順','Inicio'],newest:['최신순','Newest','新着順','Nuevos'],price:['최저가순','Price','価格順','Precio']}[key][['ko','en','ja','es'].indexOf(ui._locale)]||x().sort)); option.title=key==='price'?option.text:x()[key];option.value = key; option.selected = ui._sort === key; sortSelect.append(option); }
   sortSelect.addEventListener('change', () => { ui._sort = sortSelect.value as typeof ui._sort; apply(); }); bar.append(sortSelect);
-  const views = el('div', 'view-toggle'); (['list', 'calendar', 'map'] as const).forEach(v => { const b = button(v === 'map' ? discovery[ui._locale].map : t()[v], () => { ui._view = v; for (const node of views.children) { node.classList.toggle("active",node === b); node.setAttribute("aria-pressed",String(node === b)); } apply(); }, ui._view === v ? 'active' : ''); b.setAttribute('aria-pressed', String(ui._view === v)); views.append(b); }); bar.append(views);
+  const views=el('select','display-mode');
+  views.setAttribute('aria-label',t().results);
+  const posters={ko:'포스터',ja:'ポスター',en:'Posters',es:'Carteles'}[ui._locale];
+  [t().list,posters,t().calendar,discovery[ui._locale].map].forEach((name,i)=>views.append(new Option(name,['list','posters','calendar','map'][i])));
+  views.onchange=()=>{
+    const mode=views.value;
+    if(mode==='list'||mode==='posters')write('hiken:compact',mode==='list');
+    ui._view=mode==='calendar'||mode==='map'?mode:'list';apply();
+  };
+  bar.append(views);
   const tools=searchTools(ui._locale,currentPath,path=>{
     applyState(parseState(path.slice(1)));syncUrl(true);render();
   });
@@ -144,8 +153,8 @@ export function renderView({render, renderResults, reset, apply, syncUrl, curren
     const align=()=>{
       if(!shortcuts.isConnected)return;
       if(matchMedia('(max-width:760px)').matches&&!ui._homeMode){
-        if(quick.parentElement!==shortcuts){shortcuts.prepend(quick);search.append(trigger);bar.prepend(sortSelect);shortcuts.append(controls);}
-      }else if(quick.parentElement!==copy){browse.before(quick);shortcuts.after(controls);controls.prepend(trigger,sortSelect);}
+        if(quick.parentElement!==tools){tools.prepend(quick);search.append(trigger);bar.prepend(sortSelect);shortcuts.append(controls,bar);}
+      }else if(quick.parentElement!==copy){browse.before(quick);shortcuts.after(controls);discover.insertBefore(bar,results);controls.prepend(trigger,sortSelect);}
     };
     align();
     shortcuts.addEventListener('align',align);
