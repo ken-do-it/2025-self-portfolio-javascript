@@ -24,6 +24,10 @@ export function translationStatusPanel(locale: Locale) {
     if(run)body.append(el('p','',[last,date(run.finished_at),c.done+' '+run.completed,fail+' '+run.failed,run.limited?limit:''].filter(Boolean).join(' · ')));
     if(data.retrying!==undefined)body.append(el('p','',retry+' · '+data.retrying));
     if (data.stale) body.append(el('p', 'notice', c.stale));
+    if(run&&run.completed+run.failed>0){
+      const pct=run.completed/(run.completed+run.failed);
+      body.append(el('small','muted',{ko:'최근 처리 성공률',ja:'前回の成功率',en:'Last run success rate',es:'Éxito en la última ejecución'}[locale]+' · '+new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:1}).format(pct)));
+    }
     if(run&&run.completed>0){
       const left=data.languages.reduce((n,r)=>n+r.title.total-r.title.done+r.details.total-r.details.done,0);
       if(left>0)body.append(el('small','muted',{ko:'직전 처리량 기준 예상 잔여 실행 횟수',en:'Estimated runs at last pace',ja:'前回の処理量での残り実行回数',es:'Ejecuciones estimadas al último ritmo'}[locale]+' ≈ '+Math.ceil(left/run.completed)));

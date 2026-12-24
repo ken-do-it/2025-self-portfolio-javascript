@@ -1,6 +1,6 @@
 import {feeText} from './pricing.ts';
 import {suggest} from './visits.ts';
-import {status,hours,hourLabels} from './hours.ts';
+import {clock,minutes,status,hours,hourLabels} from './hours.ts';
 import { el, button } from './dom.ts';
 import { messages } from './i18n.ts';
 import type { Locale } from './i18n.ts';
@@ -55,7 +55,7 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   const visit=selected&&suggest(e,selected,[],undefined,undefined,after,stay,until);
   if(visit){
     const label={ko:'방문 계획',en:'Plan visit',ja:'訪問予定',es:'Planificar'}[locale];
-    const planButton=button(label+' · '+visit.date.slice(5)+' '+visit.time,()=>{
+    const planButton=button(label+' · '+visit.date.slice(5)+' '+visit.time+'–'+clock(minutes(visit.time)+stay)+(minutes(visit.time)+stay>=1440?' (+1)':''),()=>{
       showDetail(e);
       const picker=document.querySelector<HTMLInputElement>('dialog[open] .visit-picker input');
       picker?.focus();picker?.scrollIntoView({block:'center'});

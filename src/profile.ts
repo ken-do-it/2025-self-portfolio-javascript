@@ -173,6 +173,25 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
    const mode=el('input'),prior=el('input');mode.type=prior.type='checkbox';
    for(const [input,label] of [[includeDrafts,include],[mode,merge],[prior,pre]] as const){const line=el('label');line.append(input,label);tools.append(line);}
    const file=el('input');file.type='file';file.hidden=true;file.accept='.json';
+   function preview(title:string,lines:string[],pick=false){
+     return new Promise<number[]|null>(resolve=>{
+       const dialog=el('dialog','backup-preview'),accept=button(mode.checked?merge:replace,()=>dialog.close('yes'));
+       const choices:HTMLInputElement[]=[];
+       dialog.append(el('h3','',title));
+       for(const text of lines){
+         const line=el('label','',text);
+         if(pick){
+           const input=el('input');input.type='checkbox';input.checked=choices.length<3;
+           choices.push(input);line.prepend(input);
+           input.onchange=()=>{accept.disabled=choices.filter(i=>i.checked).length>3;};
+         }
+         dialog.append(line);
+       }
+       dialog.append(button('×',()=>dialog.close()),accept);
+       dialog.onclose=()=>{resolve(dialog.returnValue==='yes'?choices.flatMap((c,i)=>c.checked?[i]:[]):null);dialog.remove();};
+       document.body.append(dialog);dialog.showModal();
+     });
+   }
    file.onchange=async()=>{
      const item=file.files?.[0];file.value='';if(!item)return;
      try{
@@ -186,16 +205,14 @@ export function profile(events:CultureEvent[],saved:Set<string>,lang:Locale,tr:T
            const e=events.find(e=>e.id===id);
            return (i+1)+'. '+(e?title(e):id.slice(0,70));
          });
-         const choice=prompt([hint,...names].join('\n'),'1,2,3');
-         if(choice===null)return;
-         const indices=choice.trim().split(/[,、\s]+/).map(Number);
-         if(indices.length>3||indices.some(i=>!Number.isInteger(i)||i<1||i>ids.length))throw Error();
-         selected=[...new Set(indices.map(i=>ids[i-1]!))];
+         const picked=await preview(hint,names,true);
+         if(!picked)return;
+         selected=picked.map(i=>ids[i]!);
        }
        const counts=[{ko:'일정',en:'Visits',ja:'予定',es:'Visitas'}[lang],total, messages[lang].saved,revision,{ko:'즐겨찾는 장소',en:'Favorite places',ja:'お気に入りの会場',es:'Lugares favoritos'}[lang],include];
        const sizes=[parseVisits(data.visits).length,entries(data.journal).length,(data.saved as string[]|null)?.length||0,entries(data.revisions).length,(data.venues as string[]|null)?.length||0,incoming.length];
        const existing=[parseVisits(before.visits).length,entries(before.journal).length,saved.size,entries(before.revisions).length,(before.venues as string[]|null)?.length||0,drafts().length];
-       if(confirm([mode.checked?merge:replace,...counts.map((name,i)=>name+' · '+existing[i]+' / '+sizes[i])].join('\n'))){
+       if(await preview((mode.checked?merge:replace)+' · '+lang,counts.map((name,i)=>name+' · '+existing[i]+' / '+sizes[i]))){
          const next=mode.checked?mergeRecords(before,data,selected):data;
          if(prior.checked){
            if(!exportFile())return;

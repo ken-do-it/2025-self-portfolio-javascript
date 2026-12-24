@@ -12,9 +12,14 @@ export function prices(rows:(CultureEvent|undefined)[]){
  return {amount,unknown};
 }
 export function costLabel(rows:(CultureEvent|undefined)[],lang:Locale){
- const {amount,unknown}=prices(rows);
+ let amount=0,max=0,unknown=0,extra=0;
+ for(const row of rows){
+   const fee=row&&admission(row);
+   if(!fee){unknown++;continue;}
+   amount+=fee.min;max+=fee.max;if(fee.extra)extra++;
+ }
  const label={ko:'확인된 입장료 · 미확인',en:'Known admission · Unconfirmed',ja:'入場料合計 · 未確認',es:'Entradas confirmadas · Sin confirmar'}[lang].split(' · ');
- return label[0]+' '+amount.toLocaleString(lang)+' KRW'+(unknown?' · '+label[1]+' '+unknown:'');
+ return label[0]+' '+amount.toLocaleString(lang)+(max!==amount?'–'+max.toLocaleString(lang):'')+' KRW'+(extra?' · '+{ko:'추가 비용',ja:'追加費用',en:'Extras',es:'Extras'}[lang]+' '+extra:'')+(unknown?' · '+label[1]+' '+unknown:'');
 }
 export function saveImage(title:string,lines:string[]){
  const canvas=document.createElement('canvas');

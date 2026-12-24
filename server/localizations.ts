@@ -30,7 +30,7 @@ export function syncArguments(payload: Payload, today = seoulToday()) {
       const text = event[field] || '';
       return { event_key: eventKey(event.id), locale, field, source_hash: hash(text, locale), source_text: text,
         translated_text: local(text,locale),
-        priority: field === 'title' || (field==='place' && (event.end<=soon || (event.start>=today&&event.start<=last&&event.end<=addDays(last,2)))) ||
+        priority: (field==='fee'&&event.end<=tomorrow) || field === 'title' || (field==='place' && (event.end<=soon || (event.start>=today&&event.start<=last&&event.end<=addDays(last,2)))) ||
           (field==='time' && (event.end<=tomorrow || (event.start>=today && event.start<=tomorrow && event.end<=soon))) ? 0 : 1 };
     }))),
     p_updated: payload.updatedAt, p_partial: payload.partial

@@ -8,7 +8,7 @@ export const clock=(n:number)=>[Math.floor(n/60)%24,n%60].map(i=>String(i).padSt
 export function seoulMinute(now=new Date()){return (now.getUTCHours()+9)%24*60+now.getUTCMinutes();}
 const week='일월화수목금토';
 export function normalizeTime(raw:string){
- return raw.normalize('NFKC').replace(/(\d):\s+(?=\d\d)/g,'$1:').replace(/(?<!\d)(오전|오후)?\s*(\d{1,2})\s*(?:시(?!간)(?:\s*(\d{1,2})분)?|:(\d\d))/g,
+ return raw.normalize('NFKC').replace(/[∼〜～]/g,'~').replace(/^\s*(?:운영|관람|공연)\s*시간\s*[:：]\s*/,'').replace(/(\d)\s*시\s*반/g,'$1시 30분').replace(/(\d)\s*:\s*(?=\d\d)/g,'$1:').replace(/(?<!\d)(오전|오후)?\s*(\d{1,2})\s*(?:시(?!간)(?:\s*(\d{1,2})분)?|:(\d\d))/g,
   (all:string,amp:string,h:string,m:string,mm:string)=>{
     const value=Number(h),min=Number(m||mm||0);
     if(value>23||min>59||(amp&&(value<1||value>12)))return all;

@@ -1,3 +1,4 @@
+import {duration} from './duration.ts';
 import {suggest} from './visits.ts';
 import {setting,outing} from './intent.ts';
 import {admission,won} from './pricing.ts';
@@ -116,6 +117,7 @@ function searchText(e: CultureEvent, fields?: Partial<CultureEvent>) {
   index.set(e,{ fields, text:compact }); return compact;
 }
 export function queryEvents(events: CultureEvent[], filters: Filters, saved: ReadonlySet<string>, today:string, translated: ReadonlyMap<string, Partial<CultureEvent>> = new Map(),includePast=false): CultureEvent[] {
+  filters=duration(filters);
   const key=normalize(filters.query.trim());
   const shortcut=/^(7일 안에 종료|ending within 7 days|7日以内に終了|terminan en 7 dias)$/.test(key)?'end':
     /^(7일 안에 시작|starting within 7 days|7日以内に開始|empiezan en 7 dias)$/.test(key)?'start':'';
@@ -151,7 +153,7 @@ export function queryEvents(events: CultureEvent[], filters: Filters, saved: Rea
     const category = /^(전시회?|exhibitions?|展覧会|展示|exposicion|exposiciones)$/.test(word) ? 'exhibition'
       : /^(공연|콘서트|performances?|recital|concerts?|公演|コンサート|conciertos?|espectaculos?)$/.test(word) ? 'performance'
       : /^(축제|festivals?|祭り|フェスティバル)$/.test(word) ? 'festival' : '';
-    if(category) return (e:CultureEvent)=>e.category===category || (terms.length===1 && searchText(e,translated.get(e.id)).includes(word));
+    if(category) return (e:CultureEvent)=>e.category===category||(!filters.stay&&terms.length===1&&normalize(e.title+" "+(translated.get(e.id)?.title||"")).includes(word));
     const day = /^(today|오늘|今日|hoy)$/.test(word)?today:/^(tomorrow|내일|明日|manana)$/.test(word)?addDays(today,1):'';
     const range = /^(weekend|주말|週末)$/.test(word)?weekend(today):{date:day,until:day};
     if(range.date) return ()=>true;

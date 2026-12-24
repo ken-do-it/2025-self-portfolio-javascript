@@ -67,7 +67,7 @@ export function attachPlan(dialog:HTMLDialogElement,event:CultureEvent,date:stri
       const later=none&&!unknown&&day.value?suggestVisit(event,day.value,[],undefined,undefined,after,duration()):undefined;
       alternate.hidden=!later||later.date===day.value;
       if(later){alternate.dataset.day=later.date;alternate.textContent={ko:'다음 가능일 보기',en:'Next available date',ja:'次の候補日',es:'Siguiente fecha'}[locale]+' · '+later.date;}
-      finish.textContent=v?finishText+' · '+clock(minutes(v.time)+duration())+' KST':'';
+      finish.textContent=v?finishText+' · '+clock(minutes(v.time)+duration())+(minutes(v.time)+duration()>=1440?' (+1)':'')+' KST':'';
       finish.hidden=!v;
       message.hidden=!message.textContent;
       dialog.dispatchEvent(new CustomEvent('visit-change',{detail:v||null}));

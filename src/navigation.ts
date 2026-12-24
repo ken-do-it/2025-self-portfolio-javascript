@@ -1,3 +1,4 @@
+import {duration,stays} from './duration.ts';
 import { dateKey,seoulToday,type Filters } from './events.ts';
 import { districts } from './districts.ts';
 import type { Locale } from './i18n.ts';
@@ -12,10 +13,10 @@ export function parseState(search:string):State{
   const district=[...districts].find(([k,d])=>k===name||d.es.toLowerCase()===name)?.[0]||'';
   const category=p.get('category'),view=p.get('view'),sort=p.get('sort');
   const day=dateKey(p.get('month')+'-01')||date||seoulToday();
-  return {filters:{stay:[30,60,90].includes(Number(p.get('stay')))?Number(p.get('stay')):undefined,areas:(p.get('areas')||'').split(',').filter(a=>districts.has(a)).slice(0,25),
+  return {filters:duration({stay:stays.includes(Number(p.get('stay')))?Number(p.get('stay')):undefined,areas:(p.get('areas')||'').split(',').filter(a=>districts.has(a)).slice(0,25),
     paid:p.get('paid')==='1'&&p.get('free')!=='1',open:p.get('open')==='1',walk:p.get('walk')==='1',translated:p.get('translated')==='1',query:(p.get('q')||'').slice(0,120),district,date,until:date && until>=date?until:'',
     free:p.get('free')==='1',saved:p.get('saved')==='1',ongoing:false,
-    category:category==='exhibition'||category==='performance'||category==='festival'?category:'all'},
+    category:category==='exhibition'||category==='performance'||category==='festival'?category:'all'}),
     view:view==='map'||view==='calendar'?view:'list',sort:sort==='starting'||sort==='newest'||sort==='price'?sort:'ending',
     month:new Date(day.slice(0,7)+'-01T00:00:00Z'),page:Math.max(1,Math.min(9999,Math.trunc(Number(p.get('page')))||1)),
     showEnded:p.get('ended')==='1'};

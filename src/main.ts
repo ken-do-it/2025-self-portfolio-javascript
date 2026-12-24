@@ -1,3 +1,4 @@
+import {duration,stays} from './duration.ts';
 
 import {priceRank} from './pricing.ts';
 import {autocomplete} from './autocomplete.ts';
@@ -9,7 +10,7 @@ import {afterMinute,visitDay,visitWindow} from './query.ts';
 import {nearbyQuery,relevance} from './query.ts';
 import {filterPanel} from './filter-panel.ts';
 import {buildHero} from './hero.ts';
-import { itinerary } from './itinerary.ts';
+
 import { modeButton,icon } from './appearance.ts';
 import { searchTools } from './search-tools.ts';
 import { discovery, recentKeys, shelf } from './discovery.ts';
@@ -60,11 +61,16 @@ function exploreMode(){
   homeMode=false;
   app.classList.remove('home-mode');
 }
+const sections=['saved','plan','diary'];
+let personal=0;
 function currentPath(){
   const path=searchPath({filters,view,sort,page,month,showEnded},locale);
+  if(filters.saved)return path+"&tab="+sections[personal];
   return !homeMode && !path.includes('&')?path+'&view=list':path;
 }
-function restore(){ homeMode=!hasSearch(); ({filters,view,sort,page,month,showEnded}=parseState(location.search)); }
+function restore(){
+ personal=location.hash.startsWith('#plan=')?1:Math.max(0,sections.indexOf(new URLSearchParams(location.search).get('tab')||''));
+ homeMode=!hasSearch(); ({filters,view,sort,page,month,showEnded}=parseState(location.search)); }
 restore();
 function syncUrl(push=false){
   if(loading || location.pathname.startsWith('/events/'))return;
@@ -97,7 +103,7 @@ function bookmark(e: CultureEvent, b: HTMLButtonElement) {
   if (filters.saved || storageFailed) renderResults();
 }
 let currentList:CultureEvent[]=[];
-function showDetail(event: CultureEvent) {
+function showDetail(event: CultureEvent,preferred=filters.stay) {
   const previousY=window.scrollY;
   const opener=document.activeElement instanceof HTMLElement?document.activeElement:null;
   const fromShelf=opener?.closest('.suggestion,.pick');
@@ -144,7 +150,7 @@ function showDetail(event: CultureEvent) {
   }
   sync();
   dialog.querySelector('.detail-actions')?.prepend(fav);
-  attachPlan(dialog,event,requested,locale,()=>{if(filters.saved)renderResults();},afterMinute(filters.query),visitWindow(filters,seoulToday()).until,filters.stay);
+  attachPlan(dialog,event,requested,locale,()=>{if(filters.saved)renderResults();},afterMinute(filters.query),visitWindow(filters,seoulToday()).until,preferred);
   dialog.addEventListener('close',()=>{
     if (!document.querySelector('dialog[open]')) {
       updateShelf();
@@ -169,13 +175,16 @@ function focusResults() {
   const target = document.querySelector<HTMLElement>('.result-count');
   if (target) { target.tabIndex = -1; target.focus({preventScroll:true}); target.scrollIntoView(); }
 }
-let personal=location.hash.startsWith('#plan=')?1:0;
+
 function renderResults() {
   syncUrl();
   document.querySelectorAll('.dock button').forEach((btn,i)=>{
     if(i===(homeMode?0:filters.saved?3:view==='map'?2:1))btn.setAttribute('aria-current','page');
     else btn.removeAttribute('aria-current');
   });
+  const quick=document.querySelector('.hero .quick');
+  quick?.querySelector('.clear-stay')?.remove();
+  if(filters.stay)quick?.prepend(button(filters.stay+' min ×',()=>{filters.stay=undefined;syncUrl(true);render();},'clear-stay'));
   const activeCount=[filters.stay,filters.query,filters.date,filters.free,filters.paid,filters.open,filters.walk,filters.translated,filters.district,filters.ongoing,filters.category!=='all',...(filters.areas||[])].filter(Boolean).length;
   const resetButton=document.querySelector<HTMLButtonElement>('.filter-row .reset');
   if(resetButton)resetButton.hidden=!activeCount;
@@ -213,8 +222,9 @@ function renderResults() {
       personal=n;host.dataset.section=String(n);
       Array.from(navigation.children).forEach((node,index)=>node.setAttribute('aria-pressed',String(index===n)));
     }
-    labels.forEach((label,n)=>navigation.append(button(label,()=>{
-      section(n);navigation.scrollIntoView({block:'nearest'});
+    labels.forEach((label,n)=>navigation.append(button(label+(n===0?' · '+saved.size:''),()=>{
+      if(n!==1&&location.hash.startsWith('#plan='))history.replaceState(null,'',location.pathname+location.search);
+      section(n);syncUrl(true);navigation.scrollIntoView({block:'nearest'});
       if(n===2){const diary=host.querySelector<HTMLDetailsElement>('details.profile');if(diary)diary.open=true;}
     })));
     section(personal);
@@ -222,16 +232,25 @@ function renderResults() {
     let waitingVisit:Event|undefined;
     pendingDiary.addEventListener('record-visit',e=>waitingVisit=e);
     host.append(navigation,pendingDiary);
-    pendingDiary.addEventListener('record-visit',()=>section(2));
+    pendingDiary.addEventListener('record-visit',()=>{section(2);syncUrl(true);});
     void import('./profile.ts').then(({profile})=>{
       if(!pendingDiary.isConnected)return;
       const diary=profile(events,saved,locale,translations,showDetail);
       const open=personal===2;
-      diary.addEventListener('record-visit',()=>section(2));pendingDiary.replaceWith(diary);
+      diary.addEventListener('record-visit',()=>{section(2);syncUrl(true);});pendingDiary.replaceWith(diary);
       if(waitingVisit)diary.dispatchEvent(waitingVisit);
       else if(open){diary.open=true;diary.querySelector('summary')?.focus();}
     }).catch(()=>pendingDiary.replaceWith(button(t().retry,()=>renderResults())));
-    host.append(itinerary(events,saved,locale,translations,visitWindow(filters,now),filters.district));
+    const pendingPlan=el('section','itinerary',t().loading);
+    host.append(pendingPlan);
+    void import('./itinerary.ts').then(({itinerary})=>{
+      if(!pendingPlan.isConnected)return;
+      const plan=itinerary(events,saved,locale,translations,visitWindow(filters,now),filters.district,afterMinute(filters.query),filters.stay);
+      if(pendingPlan.hasAttribute('data-open-course'))plan.dataset.openCourse='true';
+      pendingPlan.replaceWith(plan);
+      const route=plan.querySelector<HTMLDetailsElement>('.route-map');
+      if(route&&pendingPlan.hasAttribute('data-route')){route.open=true;route.scrollIntoView({block:'center'});}
+    }).catch(()=>pendingPlan.replaceChildren(button(t().retry,()=>location.reload())));
     const ended=result.filter(e=>e.end<now);
     const current=result.filter(e=>e.end>=now);
     const endedTab=button(discovery[locale].ended+' · '+ended.length,()=>{showEnded=true;apply();},showEnded?'active':'');
@@ -254,10 +273,12 @@ function renderResults() {
     const label={ko:'운영시간 기준 관람 가능',en:'Fits opening hours',ja:'開館時間内に滞在可能',es:'Según horario de apertura'}[locale];
     const stay=el('select','stay-filter');
     stay.setAttribute('aria-label',label);
-    stay.append(new Option(label+' · '+t().all,''));
-    for(const n of [30,60,90])stay.append(new Option(label+' · '+n+' min',String(n)));
+    stay.append(new Option(({ko:'관람 시간',en:'Duration',ja:'滞在時間',es:'Duración'}[locale]),''));
+    for(const n of stays)stay.append(new Option(n+({ko:'분',en:' min',ja:'分',es:' min'}[locale]),String(n)));
     stay.value=filters.stay?String(filters.stay):'';
-    stay.onchange=()=>{filters.stay=Number(stay.value)||undefined;apply();host.querySelector<HTMLElement>('.stay-filter')?.focus();};
+    stay.onchange=()=>{filters.stay=Number(stay.value)||undefined;
+      const field=document.querySelector<HTMLInputElement>('input[type=search]');if(field)field.value=filters.query;
+      apply();host.querySelector<HTMLElement>('.stay-filter')?.focus();};
     host.append(stay);
   }
   currentList=result;
@@ -271,8 +292,8 @@ function renderResults() {
       filters={...parseState('').filters,saved:save};showEnded=false;page=1;syncUrl(true);render();
     };
     modes.append(button(all,()=>toggle(false)),button(t().saved,()=>toggle(true)),button(plan,()=>{
-      personal=1;toggle(true);const el=document.querySelector<HTMLDetailsElement>('.route-map');
-      if(el)el.open=true;
+      view='list';personal=1;toggle(true);const el=document.querySelector<HTMLDetailsElement>('.route-map');
+      if(el)el.open=true;else document.querySelector(".itinerary")?.setAttribute("data-route","true");
       (el||document.querySelector('.itinerary'))?.scrollIntoView({block:'center'});
     }));
     host.prepend(modes);
@@ -346,7 +367,11 @@ function renderResults() {
     const option=button(i?'☰':'▦',()=>{compact=i===1;write('hiken:compact',compact);paint();});
     option.title=name;option.setAttribute('aria-label',name);modes.append(option);
   });
-  paint();host.append(modes); const pages = Math.ceil(result.length / 12); page = Math.min(page, pages); syncUrl();
+  paint();
+  const stayControl=host.querySelector('.stay-filter');
+  if(stayControl&&!filters.saved){
+    const strip=el('div','list-options');count.before(strip);strip.append(count,stayControl,modes);
+  }else host.append(modes); const pages = Math.ceil(result.length / 12); page = Math.min(page, pages); syncUrl();
   const visited=new Set(entries(read('hiken:journal')).filter(row=>row.date).map(row=>row.id));
   const after=afterMinute(filters.query),windowDates=visitWindow(filters,now);
   const shown=result.slice((page-1)*12,page*12);
@@ -362,7 +387,7 @@ function renderResults() {
     write('hiken:saved',[...combined]);
     if(storageFailed){alert(t().storage);return false;}
     ids.forEach(id=>saved.add(id));render();return true;
-  });}).catch(()=>{if(grid.isConnected)host.append(button(t().retry,()=>renderResults()));});
+  },windowDates,after,filters.stay);}).catch(()=>{if(grid.isConnected)host.append(button(t().retry,()=>renderResults()));});
   if (pages > 1) {
     const nav = el('nav', 'pagination'); nav.setAttribute('aria-label', t().page);
     const prev = button(`← ${t().previous}`, () => { page--; syncUrl(true);renderResults(); focusResults(); }); prev.disabled = page === 1;
@@ -381,7 +406,7 @@ function render() {
   const links = el('div', 'nav-links');
   const navLabels = { ko: ['행사 찾기', '저장한 행사'], en: ['Explore', 'Saved'], ja: ['イベント', '保存済み'], es: ['Explorar', 'Guardados'] } as const;
   const explore = button(navLabels[locale][0], () => { exploreMode(); filters.saved = false;view='list'; page = 1;syncUrl(true); render(); document.querySelector('#discover')?.scrollIntoView(); }, !homeMode&&!filters.saved ? 'nav-active' : ''); explore.setAttribute('aria-label', t().explore);
-  const savedButton = button(`♡ ${navLabels[locale][1]}`, () => { exploreMode();personal=0;const next=!filters.saved;showEnded=false; filters = {query:'',category:'all',district:'',date:'',ongoing:false,free:false,saved:next}; page = 1;syncUrl(true); render(); document.querySelector('#discover')?.scrollIntoView(); }, filters.saved ? 'nav-active' : ''); savedButton.setAttribute('aria-label', t().saved); savedButton.setAttribute('aria-pressed', String(filters.saved));
+  const savedButton = button(`♡ ${navLabels[locale][1]}`, () => { exploreMode();view='list';personal=0;const next=!filters.saved;showEnded=false; filters = {query:'',category:'all',district:'',date:'',ongoing:false,free:false,saved:next}; page = 1;syncUrl(true); render(); document.querySelector('#discover')?.scrollIntoView(); }, filters.saved ? 'nav-active' : ''); savedButton.setAttribute('aria-label', t().saved); savedButton.setAttribute('aria-pressed', String(filters.saved));
   const lang = el('select'); lang.id = 'language'; lang.setAttribute('aria-label', t().language);
   const names = { ko: '한국어', en: 'English', ja: '日本語', es: 'Español' };
   locales.forEach(code => { const opt = el('option', '', names[code]); opt.value = code; opt.selected = code === locale; lang.append(opt); });
@@ -417,7 +442,7 @@ function render() {
       view='list';sort=theme==='starting'?'starting':'ending';page=1;syncUrl(true);render();scrollTo(0,0);
   },()=>{
     savedButton.click();document.querySelector<HTMLButtonElement>('.personal-nav button:nth-child(2)')?.click();const el=document.querySelector<HTMLDetailsElement>('.course');
-    if(el){el.open=true;el.scrollIntoView({block:'center'});}
+    if(el){el.open=true;el.scrollIntoView({block:'center'});}else document.querySelector('.itinerary')?.setAttribute('data-open-course','true');
   }));
   const discover = el('section', 'discover'); discover.id = 'discover'; discover.tabIndex = -1;
   const search = el('form', 'search'); search.setAttribute('role', 'search');
@@ -440,12 +465,15 @@ function render() {
   }
   suggest();
   const complete=autocomplete(input,suggestions,events,translations,locale,suggest);
-  let searchFrame=0;
-  input.addEventListener('input', ev => { if((ev as InputEvent).isComposing)return; filters.query = input.value;
+  let searchFrame=0,manualStay=filters.stay;
+  input.addEventListener('focus',()=>{if(input.value===filters.query)manualStay=filters.stay;});
+  input.addEventListener('input', ev => { if((ev as InputEvent).isComposing)return;
+    Object.assign(filters,duration({query:input.value,stay:manualStay}));
     cancelAnimationFrame(searchFrame);
     searchFrame=requestAnimationFrame(()=>{if(input.isConnected){complete();apply(false);}}); });
   const submit = el('button', 'primary', `${t().searchButton} ↗`); submit.type = 'submit'; search.addEventListener('submit', ev => { ev.preventDefault(); cancelAnimationFrame(searchFrame); filters.query = input.value.trim();
     if(filters.query){queries=[...new Set([filters.query,...queries])].slice(0,6);write('hiken:queries',queries);suggest();}
+    Object.assign(filters,duration(filters));input.value=filters.query;
     if(nearbyQuery(filters.query)){
       view='map';exploreMode();page=1;syncUrl(true);render();document.querySelector('#results')?.scrollIntoView();return;
     }

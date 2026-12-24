@@ -185,12 +185,7 @@ button,summary,a,select{touch-action:manipulation}
 
 @media(max-width:700px){
  .discover .filter-row .tool-menu:not([open]) summary{display:flex;align-items:center;max-width:110px}
- .tool-menu:not([open]) summary::before{content:'＋'}
- .discover:has(.formats):not(:has(.itinerary)) .section-bar{padding-right:96px}
  .discover:has(.formats):not(:has(.itinerary)) .section-bar .view-toggle button{font-size:13px;padding:5px 3px;min-width:0;overflow-wrap:anywhere}
- .discover #results:has(>.formats){position:relative}
- .discover #results:not(:has(.itinerary))>.formats{position:absolute;right:0;top:-50px;margin:0}
- .discover #results:not(:has(.itinerary))>.result-count{min-height:26px;margin:0 0 4px;padding:0}
  .discover .categories:is(:lang(es),:lang(en)) button{font-size:12px;padding-inline:6px}
 }
 
@@ -237,8 +232,6 @@ button,summary,a,select{touch-action:manipulation}
 
 .undo:disabled,.redo:disabled{display:none}
 @media(max-width:480px){
- .discover:has(.formats):not(:has(.itinerary)) .section-bar{padding-right:0}
- .discover #results:not(:has(.itinerary))>.formats{position:static;margin:4px 0 4px auto}
  .discover .section-bar .view-toggle button:nth-child(2){flex:1.55}
  .discover .section-bar .view-toggle button{word-break:normal;hyphens:auto;min-width:0}
  .journal :is(button,input,select),.course :is(button,select),.visit-picker :is(input,select){max-width:100%;min-width:0;min-height:44px}
@@ -505,3 +498,32 @@ body:has(.map-expanded){overflow:hidden}
 .course-field{display:grid;gap:5px;font-size:13px;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .course-field :is(input,select){width:100%;min-width:0;min-height:44px;font-size:16px}
 .course-out:has(.course-card:nth-child(2)){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:12px}
+
+.list-options{display:flex;align-items:center;gap:6px;margin:4px 0 8px;flex-wrap:wrap}
+.list-options .formats,.list-options .result-count,.list-options .stay-filter{position:static;margin:0;padding:0}
+.list-options .stay-filter{width:auto;padding:4px}
+.list-options .result-count{flex:1;min-width:62px}
+.filter-row .reset{font-size:21px;width:44px;padding:0}
+@media(max-width:760px){
+ .list-options .result-count{font-size:13px}
+ .list-options .stay-filter{max-width:34%}
+ .discover .filter-row .tool-menu:not([open]) summary{font-size:0;min-width:44px;text-align:center}
+ .discover .tool-menu:not([open]) summary:after{content:'⋯';font-size:20px}
+ .discover .filter-row select:not(dialog select){min-width:0;flex:1}
+ #app:not(.home-mode) .hero .quick{margin-block:0}
+}
+
+.logo{font-weight:740;text-wrap:balance}
+.logo>span:first-child{box-shadow:inset 0 0 0 2px #ffffff45;outline:1px solid #ad4228;outline-offset:1px}
+.hero h1,.event-card h3{text-wrap:balance;line-height:1.32}
+.state,.notice{border-inline-start:4px solid #b95337;padding:14px;line-height:1.55;overflow-wrap:anywhere}
+.state{background:linear-gradient(135deg,#af512409 25%,transparent 25%) 0 0/18px 18px,var(--surface)}
+.badges{row-gap:5px}
+
+.plan-day summary{padding:12px;min-height:44px;font-weight:bold}
+.plan-day [aria-current=date]{border-left:5px solid #bc572a}
+.reading .visit :is(label,button,a){display:none}
+.reading .visit{border-inline-start:3px solid #488579}
+.daily label{display:grid;gap:4px;padding:5px}.daily input{min-width:0;width:100%}.daily{overflow-wrap:anywhere}
+.route-map section{overflow:auto}.route-map section svg{max-width:none}.route-map :is(button,select,a){min-height:44px;overflow-wrap:anywhere}
+.backup-preview{width:min(92vw,460px);max-height:85dvh;border-radius:16px;color:var(--ink);background:var(--surface)}:is(.backup-preview,.preview-plan) label{display:block;padding:10px;min-height:44px;overflow-wrap:anywhere}\n

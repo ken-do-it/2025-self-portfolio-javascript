@@ -11,6 +11,7 @@ const terms:Record<string,[string,string,string]>={
   '마포아트센터 아트홀맥':['Mapo Art Center · Art Hall MAC','麻浦アートセンター・アートホールMAC','Centro de Arte de Mapo · Sala MAC'],
   '세종문화회관 세종대극장':['Sejong Center · Grand Theater','世宗文化会館・世宗大劇場','Centro Sejong · Gran Teatro'],
   '롯데콘서트홀':['Lotte Concert Hall','ロッテコンサートホール','Sala de Conciertos Lotte'],
+  '국립고궁박물관':['National Palace Museum of Korea','国立古宮博物館','Museo Nacional del Palacio de Corea'],
   '국립고궁박물관 2층 기획전시실Ⅱ':['National Palace Museum of Korea · Special Exhibition Hall II, 2F','国立古宮博物館 2階 企画展示室Ⅱ','Museo Nacional del Palacio de Corea · Sala temporal II, planta 2'],
   '세종체임버홀':['Sejong Chamber Hall','世宗チェンバーホール','Sala de Cámara Sejong'],
   '서울로봇인공지능과학관 기획전시실 4F':['Seoul Robot & AI Museum · Special Exhibition Hall, 4F','ソウルロボット人工知能科学館 4階 企画展示室','Museo de Robótica e IA de Seúl · Sala temporal, planta 4'],
@@ -74,7 +75,7 @@ export function glossary(text:string,language:TargetLanguage):string|undefined{
   if(last)return ['Last entry ','最終入場 ','Último acceso '][i]!+last[1];
   const seat=normalized.match(/^전석\s*(\d{1,3}(?:,\d{3})*|\d+)\s*원$/);
   if(seat)return ['All seats ','全席 ','Todas las localidades '][i]!+seat[1]+[' KRW','ウォン',' KRW'][i]!;
-  const age=normalized.match(/^만\s*(\d{1,2})세\s*이상$/);
+  const age=normalized.match(/^(?:만\s*)?(\d{1,2})세\s*이상$/);
   if(age)return ['Ages '+age[1]+'+',age[1]+'歳以上','A partir de '+age[1]+' años'][i];
   const per=normalized.match(/^인당\s*(\d{1,3}(?:,\d{3})*|\d+)\s*원$/);
   if(per)return per[1]+[' KRW per person','ウォン／人',' KRW por persona'][i]!;
@@ -84,6 +85,19 @@ export function glossary(text:string,language:TargetLanguage):string|undefined{
   if(length)return length[1]+' · '+length[2]+(language==='ja'?'分':' min');
   const adult=normalized.match(/^성인\s*(\d{1,3}(?:,\d{3})*|\d+)\s*원$/);
   if(adult)return ['Adults ','大人 ','Adultos '][i]!+adult[1]+[' KRW','ウォン',' KRW'][i]!;
+  const room=normalized.match(/^(.+?)\s+(?:(본관|별관|신관)\s+)?(?:(지하)?([1-9]\d?)층\s+)?(전시실|기획전시실|대강당|소강당|교육실|로비|공연장)\s*(\d{0,3})$/);
+  if(room&&Object.hasOwn(terms,room[1]!)){
+    const wing=['본관','별관','신관'].indexOf(room[2]||'');
+    const hall=['전시실','기획전시실','대강당','소강당','교육실','로비','공연장'].indexOf(room[5]!);
+    return [terms[room[1]!]![i],['Main|Annex|New wing','本館|別館|新館','Principal|Anexo|Ala nueva'][i]!.split('|')[wing],
+      room[4]?(room[3]?'B':'')+room[4]+'F':'',
+      ['Gallery|Special exhibition hall|Auditorium|Small auditorium|Classroom|Lobby|Performance hall','展示室|企画展示室|大講堂|小講堂|講習室|ロビー|公演場','Sala|Sala temporal|Auditorio|Sala pequeña|Aula|Vestíbulo|Sala de espectáculos'][i]!.split('|')[hall]+(room[6]?' '+room[6]:'')].filter(Boolean).join(' · ');
+  }
+  const ticket=normalized.match(/^(성인|일반|어린이|아동|청소년)\s*:?\s*(\d{1,3}(?:,\d{3})*|\d+)\s*원$/);
+  if(ticket){
+    const kind=['성인','일반','어린이','아동','청소년'].indexOf(ticket[1]!);
+    return ['Adults|General|Children|Children|Youth','大人|一般|子供|子供|青少年','Adultos|General|Niños|Niños|Jóvenes'][i]!.split('|')[kind]+' '+ticket[2]+[' KRW','ウォン',' KRW'][i]!;
+  }
   const floor=normalized.match(/^(.+?)\s+([1-9]\d?)층$/);
   if(floor&&Object.hasOwn(terms,floor[1]!))return terms[floor[1]!]![i]+[' · Floor '+floor[2],'・'+floor[2]+'階',' · Planta '+floor[2]][i]!;
   const closed=normalized.match(/^매주\s*([일월화수목금토])요일\s*휴관$/);

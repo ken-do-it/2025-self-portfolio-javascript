@@ -1,3 +1,5 @@
+import {stays} from './duration.ts';
+import {clock,minutes} from './hours.ts';
 import type {CultureEvent} from './events.ts';
 import {el,button} from './dom.ts';
 import {messages,type Locale} from './i18n.ts';
@@ -11,7 +13,7 @@ import {reservation} from './hours.ts';
 import {districtName} from './districts.ts';
 import {read,write} from './preferences.ts';
 const key='hiken:compare';
-export function compare(host:HTMLElement,grid:HTMLElement,rows:CultureEvent[],events:CultureEvent[],lang:Locale,tr:TranslationMap,open:(e:CultureEvent)=>void,save:(ids:string[])=>boolean){
+export function compare(host:HTMLElement,grid:HTMLElement,rows:CultureEvent[],events:CultureEvent[],lang:Locale,tr:TranslationMap,open:(e:CultureEvent,stay:number)=>void,save:(ids:string[])=>boolean,range:{from:string,until?:string},after=0,stay=60){
  const raw=read(key);
  const selected=new Set<string>(Array.isArray(raw)?raw.slice(0,3):[]);
  const [label,clear]=({ko:['행사 비교','비우기'],en:['Compare','Clear'],ja:['比較','解除'],es:['Comparar','Vaciar']} as const)[lang];
@@ -39,15 +41,23 @@ export function compare(host:HTMLElement,grid:HTMLElement,rows:CultureEvent[],ev
    const table=el('table','compare-table'),details=el('details');
    details.append(el('summary','',label+' · '+messages[lang].fee+' / '+messages[lang].period),table);
    const share={ko:'비교 링크',en:'Share comparison',ja:'比較リンク',es:'Compartir comparación'}[lang];
-   const shareButton=button(share,()=>prompt(share,location.origin+'/?view=list&lang='+lang+'#compare='+[...selected].map(id=>slug(events.find(row=>row.id===id)!)).join(',')),'share-compare');
+   const shareButton=button(share,()=>prompt(share,location.origin+'/?view=list&lang='+lang+'&stay='+stay+(after?'&q=after%20'+clock(after):'')+(range.until?'&date='+range.from+'&until='+range.until:'')+'#compare='+[...selected].map(id=>slug(events.find(row=>row.id===id)!)).join(',')),'share-compare');
    const warning=el('p','warning');
-   modal.append(head,pager,columns,warning,details,all,shareButton);
+   const length=el('select');
+   length.setAttribute('aria-label',label+' (min)');
+   for(const n of stays)length.append(new Option(n+' min',String(n)));
+   length.value=String(stay);
+   length.onchange=()=>{stay=Number(length.value);pages();};
+   modal.append(head,length,pager,columns,warning,details,all,shareButton);
    function pages(){
      const items=[...selected].map(id=>events.find(row=>row.id===id)!);
      table.replaceChildren();
-     const times=items.map(e=>suggest(e,seoulToday(),[]));
+     const times=items.map(e=>suggest(e,range.from,[],undefined,undefined,after,stay,range.until));
+     columns.querySelectorAll('.slot').forEach((el,i)=>{
+       const v=times[i];el.textContent=v?v.date+' · '+v.time+' – '+clock(minutes(v.time)+stay)+(minutes(v.time)+stay>=1440?' (+1)':'')+' KST':messages[lang].unknown;
+     });
      warning.hidden=!times.some((v,i)=>v&&times.slice(i+1).some(other=>other&&overlaps(v,other)));
-     warning.textContent={ko:'첫 추천 시간 기준 60분 일정이 겹칩니다.',en:'First suggested 60-minute slots overlap.',ja:'最初の候補時間（60分）が重複します。',es:'Coinciden las primeras franjas de 60 min.'}[lang];
+     warning.textContent={ko:'첫 추천 시간 기준 60분 일정이 겹칩니다.',en:'First suggested 60-minute slots overlap.',ja:'最初の候補時間（60分）が重複します。',es:'Coinciden las primeras franjas de 60 min.'}[lang].replace('60',String(stay));
      const fields=[messages[lang].fee,messages[lang].period,messages[lang].place,messages[lang].audience];
      const summary=items.map(e=>{
        const data=displayEvent(e,tr.get(e.id));
@@ -77,11 +87,11 @@ export function compare(host:HTMLElement,grid:HTMLElement,rows:CultureEvent[],ev
      const e=events.find(row=>row.id===id)!;
      const data=displayEvent(e,tr.get(e.id));
      const card=el('section');
-     card.append(el('h3','',data.title),el('strong','',feeText(e,lang)));
+     card.append(el('h3','',data.title),el('p','slot'),el('strong','',feeText(e,lang)));
      const days=(Date.parse(e.end)-Date.parse(seoulToday()))/86400000;
      if(days>=0&&days<=7)card.append(el('b','badge end-badge',' D−'+days));
      for(const value of [districtName(e.district,lang),data.place,e.start===e.end?e.start:e.start+' – '+e.end,data.time||messages[lang].unknown,reservation(e,lang),data.audience])if(value)card.append(el('p','',value));
-     card.append(button(messages[lang].detail,()=>{modal.close();open(e);}),button('− '+label,()=>{
+     card.append(button(messages[lang].detail,()=>{modal.close();open(e,stay);}),button('− '+label,()=>{
        selected.delete(id);card.remove();update();pages();if(!selected.size)modal.close();
      }));
      if(selected.size>1)card.append(button('↑ 1',()=>{

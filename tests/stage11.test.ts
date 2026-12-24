@@ -47,9 +47,10 @@ test('route uses known windows and respects closure and time budget',()=>{
 });
 
 import {glossary} from '../src/glossary.ts';
-test('exact fees preserve amounts and qualified fees remain unmodified',()=>{
+test('exact fees preserve amounts and age labels and uncertain fees stay distinct',()=>{
  assert.equal(glossary('10,000원','en'),'10,000 KRW');
- assert.equal(glossary('아동 10,000원','ja'),undefined);
+ assert.equal(glossary('아동 10,000원','ja'),'子供 10,000ウォン');
+ assert.equal(glossary('아동 10,000원부터','ja'),undefined);
  assert.equal(glossary('사전 예약 필수','ja'),'事前予約必須');
 });
 

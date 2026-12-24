@@ -14,7 +14,8 @@ export function filterPanel(lang:Locale,filters:Filters,tools:HTMLElement,count:
  dialog.setAttribute('aria-label',name);
  const edit=button(name,()=>{draw();dialog.showModal();},'open-filter');
  const menu=el('details','tool-menu');menu.append(el('summary','',extras),tools);
- box.append(edit,menu,button(t.reset,reset,'reset'),chips,dialog);
+ const clear=button('↺',reset,'reset');clear.title=t.reset;clear.setAttribute('aria-label',t.reset);
+ box.append(edit,menu,clear,chips,dialog);
  function draw(){
   const draft={...filters,areas:[...new Set([...(filters.areas||[]),filters.district].filter(Boolean))],district:''};
   const dates=el('div','period'),opts=el('div','choices'),regions=el('div','choices');
