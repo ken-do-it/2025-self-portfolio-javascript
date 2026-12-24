@@ -1,0 +1,5 @@
+@charset "UTF-8";
+:root{font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Yu Gothic",system-ui,sans-serif;color:var(--ink);background:var(--paper);font-synthesis:none;
+ --edge:#78847d;--on:#fff;--surface:#fff;--paper:#faf9f6;--ink:#202723;--muted:#56625d;--green:#155448;--line:#dedfd9;--accent:#a03b25;--jade:#e6f0ea;
+ --radius:10px;--curve:var(--radius);--touch:44px;--small:.875rem;--body:1rem;--gap:8px}
+:root.dark{color-scheme:dark;--edge:#75847d;--on:#181c1b;--surface:#222826;--ink:#f8faf8;--paper:#181c1b;--muted:#becac4;--green:#97debf;--accent:#ffb4a3;--line:#39423e;--jade:#294339}

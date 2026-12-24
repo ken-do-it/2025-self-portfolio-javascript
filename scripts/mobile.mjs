@@ -49,7 +49,10 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         await visible('.detail-facts');if(!await first('.visit-picker').isVisible())await click('.visit-section summary');await visible('.visit-picker');assert.equal(await p.locator('.visit-picker select:not([hidden]):not(:has(option))').count(),0);await fit();await click('.save-detail');await visible('.save-detail[aria-pressed=true]');
         await p.goBack({waitUntil:'commit'});await first('.detail-dialog').waitFor({state:'detached'});
         await click('.shelf-tabs button:nth-child(2)');await visible('.pick');
-        await click('.clear-recent');assert.equal(await p.locator('.pick').count(),0);
+        await click('.shelf .suggestion>button:last-child');assert.equal(await p.locator('.pick').count(),0);
+        await click('.shelf-tabs button:first-child');await click('.pick');await visible('.detail-dialog');await click('.detail-dialog .close');
+        await p.waitForURL(u=>!u.pathname.startsWith('/events/'),{waitUntil:'commit'});
+        await click('.shelf-tabs button:nth-child(2)');await click('.clear-recent');assert.equal(await p.locator('.pick').count(),0);
         await click(width<=700?'.dock button:last-child':'.nav-links button:last-child');
         await visible('.bookmark[aria-pressed=true]');
         await click('.personal-nav button:last-child');await first('.journal>select').selectOption({index:1});
@@ -170,7 +173,7 @@ for(const engine of (only==='firefox'?[firefox]:[chromium,webkit])){
         await p.setViewportSize({width:Math.max(700,width),height:390});await fit();
         await fit();assert.deepEqual(errors,[]);
         console.log('PASS',engine.name(),width,lang,y,expected,district,total);
-      }catch(e){console.error('FAIL',engine.name(),width,lang,p.url(),errors,e.message.slice(0,900),e.stack.split('mobile.mjs:').at(-1).slice(0,10));process.exitCode=1;}
+      }catch(e){console.error('FAIL',engine.name(),width,lang,p.url(),errors,e.message.slice(0,900),e.stack.split('mobile.mjs:')[1]?.slice(0,10));process.exitCode=1;}
       finally{await p.context().close();}
     }));
   }finally{await browser.close();}

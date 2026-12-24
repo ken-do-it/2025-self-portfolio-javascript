@@ -59,8 +59,8 @@ function syncUrl(push=false){
 function updateShelf() {
   const host = document.getElementById('shelf');
   if (!ui._homeMode || !host || ui._loading || ui._error) return;
-  const next = shelf(ui._events,saved,ui._recent,ui._locale,ui._translations,seoulToday(),showDetail,()=>{
-    ui._recent=[]; write('hiken:recent',ui._recent); updateShelf();
+  const next = shelf(ui._events,saved,ui._recent,ui._locale,ui._translations,seoulToday(),showDetail,id=>{
+    ui._recent=id?ui._recent.filter(key=>key!==id):[]; write('hiken:recent',ui._recent); updateShelf();
   },ui._historyMode,mode=>{
     ui._historyMode=mode; updateShelf();
     document.querySelector<HTMLElement>('#shelf [aria-pressed=true]')?.focus({preventScroll:true});

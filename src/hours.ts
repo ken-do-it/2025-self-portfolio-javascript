@@ -137,3 +137,8 @@ export function needsHours(e:CultureEvent,today:string){
  const day=firstDay(e,today);
  return !day||hoursOn(e,day).start===undefined;
 }
+
+export function visitRange(time:string,duration=60){
+ const end=minutes(time)+duration;
+ return time+'–'+clock(end)+(end>=1440?' (+1)':'');
+}

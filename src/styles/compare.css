@@ -1,0 +1,23 @@
+.compare-strip:not([hidden]){display:flex;position:sticky;top:74px;z-index:4;gap:8px;background:var(--surface);padding:6px;border:1px solid var(--line);border-radius:12px}
+
+.compare-strip button,.compare-dialog button,.compare-toggle{min-height:44px}
+.compare-toggle{border:0;background:none;align-self:start;padding-inline:6px;font-size:13px}
+.compare-toggle[aria-pressed=true],.compare-open{background:var(--green);color:var(--on)}
+.compare-dialog{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;width:min(960px,96vw);padding:16px;max-height:88dvh}
+.compare-dialog::backdrop{background:#10221ecc}
+.compare-columns{display:flex;overflow:auto;gap:10px;scroll-snap-type:x mandatory}
+.compare-columns section{flex:1 0 min(78%,240px);scroll-snap-align:start;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:12px;padding:14px}
+.compare-head,.compare-pages{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.compare-head{position:sticky;top:0;background:var(--surface);z-index:1}
+.compare-dialog .compare-head .close{position:static;float:none}
+.compare-pages{display:none}
+.compare-dialog h3{hyphens:auto;text-wrap:pretty}
+.compare-dialog>button{width:100%;margin-top:12px}
+@media(max-width:760px){
+ .compare-dialog{width:100%;max-width:none;height:100dvh;max-height:none;margin:0;border:0;border-radius:0;padding:12px 14px max(24px,env(safe-area-inset-bottom))}
+ .compare-columns section{flex:0 0 100%;min-width:0}
+ .compare-pages{display:flex;margin:10px 0}
+ .compare-pages [aria-current=true]{color:white;background:#154d41}
+}
+
+.lock-stop[aria-pressed=true]{background:var(--green);color:var(--on)}.course-card button{min-height:44px}

@@ -1,5 +1,5 @@
 import {suggest} from './visits.ts';
-import {available,clock,minutes} from './hours.ts';
+import {available,visitRange} from './hours.ts';
 import {el,button} from './dom.ts';
 import {safeUrl,type CultureEvent} from './events.ts';
 import {messages,type Locale} from './i18n.ts';
@@ -29,13 +29,12 @@ export function buildHero(hero:HTMLElement,copy:HTMLElement,explore:HTMLButtonEl
     const slot=el('strong','feature-time');
     const refresh=()=>{
       const proposed=suggest(featured,today,[],today);
-      slot.textContent=proposed?{ko:'추천 방문',ja:'訪問の目安',en:'Suggested visit',es:'Visita sugerida'}[locale]+' · '+formatEventDate(proposed.date,locale,{month:'short',day:'numeric'})+' '+proposed.time+'–'+clock(minutes(proposed.time)+60)+' KST':'';
+      slot.textContent=proposed?{ko:'추천 방문',ja:'訪問の目安',en:'Suggested visit',es:'Visita sugerida'}[locale]+' · '+formatEventDate(proposed.date,locale,{month:'short',day:'numeric'})+' '+visitRange(proposed.time)+' KST':'';
     };
     refresh();slot.addEventListener('refresh-time',refresh);
     caption.querySelector('button')!.before(slot);
     graphic.append(img, caption);
   } else { graphic.append(el('span', 'hero-lettering', '서울'), el('p', '', x().edition)); }
-  hero.dataset.season=['winter','spring','summer','autumn','winter'][Math.floor(Number(today.slice(5,7))/3)]!;
   hero.append(copy, graphic);
   const stats = el('div', 'culture-stats');
   const todayCount=()=>current.filter(e=>suggest(e,today,[],today,undefined,0,60,today)).length;

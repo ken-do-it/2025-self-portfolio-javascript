@@ -1,0 +1,14 @@
+.dark :is(.dock button[aria-current],.shelf-tabs button[aria-pressed=true],.mode){color:var(--green);background:transparent}
+.filter-sheet :is(input,button:not(.primary)),.topics select{border-color:var(--edge)}
+.filter-sheet .choices [aria-pressed=true],.topics button[aria-pressed=true]{background:var(--green);color:var(--on)}
+:is(.filter-sheet,.topics) button[aria-pressed=true]:before{content:'✓ '}
+:is(.search,.detail-actions,.filter-sheet) .primary:active{background:#103f36;color:white}
+:focus-visible{outline-color:var(--green)}
+.tool-menu summary{display:flex;align-items:center;gap:6px;list-style:none}
+.tool-menu summary::-webkit-details-marker{display:none}
+.tool-menu summary .symbol{margin:0}
+:root:lang(ja){font-family:"Hiragino Sans","Yu Gothic",Meiryo,system-ui,sans-serif}
+:root:is(:lang(en),:lang(es)){font-family:Inter,system-ui,sans-serif}
+.home-mode .shelf-tabs button{min-width:0;overflow-wrap:anywhere}
+.dates,.detail-facts,.time-status{font-variant-numeric:tabular-nums}
+.dark :is(.primary,button[aria-pressed=true]) :is(span,strong){color:inherit}

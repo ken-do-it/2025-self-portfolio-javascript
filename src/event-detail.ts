@@ -1,3 +1,5 @@
+import {splitHeading} from './format.ts';
+import {icon} from './appearance.ts';
 import {venueCopy} from './dom.ts';
 import {reservation} from './hours.ts';
 import {feeText} from './pricing.ts';
@@ -45,7 +47,15 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
   facts.append(el('strong','',period(e.start,e.end,locale)),where,
     el('span','',feeText(e,locale)+' · '+reservation(e,locale)));
   if(e.place)facts.append(venueCopy(e,locale));
-  dialog.append(heading,facts);
+  const org=el('small','institution');
+  const setTitle=(value:string)=>{
+    const parts=splitHeading(value);
+    org.hidden=!parts.org;org.textContent=parts.org;heading.textContent=parts.title;
+  };
+  setTitle(e.title);
+  facts.firstElementChild!.prepend(icon('date'));
+  const placeText=el('span','',e.place);where.replaceChildren(icon('pin'),placeText);
+  dialog.append(org,heading,facts);
   const dl = el('dl');
   const values = { place: el('dd', '', e.place), fee: el('dd', '', e.fee || t().unknown), audience: el('dd', '', e.audience || t().unknown), time: el('dd', '', e.time || t().unknown) };
   for (const key of ['time', 'fee', 'place', 'audience'] as const) { if(key==='place'||!e[key]||key==='fee'&&e.fee.trim()==='무료')continue; dl.append(el('dt', '', key === 'time' ? x().time : t()[key]), values[key]); }
@@ -74,7 +84,7 @@ export function showEventDetail(e: CultureEvent, locale: Locale, initialFields: 
     const update = () => {
       const fields = showingTranslation ? translated : {};
       const display = displayEvent(e, fields);
-      where.textContent=display.place;where.lang=fields.place?locale:'ko';heading.textContent = display.title; heading.lang = fields.title !== undefined ? locale : 'ko';
+      placeText.textContent=display.place;where.lang=fields.place?locale:'ko';setTitle(display.title); org.lang=heading.lang = fields.title !== undefined ? locale : 'ko';
       provenance(!!fields.description);
       description.textContent = display.description || summary(display,showingTranslation?locale:'ko'); description.lang = fields.description !== undefined || (!display.description && showingTranslation) ? locale : 'ko';
       for (const key of ['time', 'fee', 'place', 'audience'] as const) {

@@ -5,7 +5,7 @@ import {saveImage,costLabel} from './plan-export.ts';
 
 import {retime,visitHistory,backupRows,pauseID,parseVisits,key,overlaps,sameVisit,suggest,fits,type Visit} from './visits.ts';
 export {parseVisits,overlaps} from './visits.ts';
-import {seoulMinute,clock,minutes,hoursOn,hourLabels} from './hours.ts';
+import {seoulMinute,visitRange,clock,minutes,hoursOn,hourLabels} from './hours.ts';
 import {dateKey,seoulToday,type CultureEvent} from './events.ts';
 import {messages,type Locale} from './i18n.ts';
 import {displayEvent,type TranslationMap} from './translations.ts';
@@ -134,7 +134,9 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
       const stops=visits.filter(s=>s.date===v.date&&index.has(s.id)).sort((a,b)=>a.time.localeCompare(b.time));
       const km=routeKm(stops,index);
       const pauses=visits.filter(s=>s.date===v.date&&s.id===pauseID);
-      day.append(el('small','',time+' · '+stops.reduce((n,s)=>n+(s.duration??60),0)+' min'+(Number.isFinite(km)&&stops.length>1?' · '+km.toFixed(1)+' km ≈ '+Math.ceil(km*15)+' min 🚶':'')));
+      const total=stops.reduce((n,s)=>n+(s.duration??60),0);
+      summary.append(' · '+total+({ko:'분',ja:'分',en:' min',es:' min'}[lang]));
+      day.append(el('small','',time+' · '+total+' min'+(Number.isFinite(km)&&stops.length>1?' · '+km.toFixed(1)+' km ≈ '+Math.ceil(km*15)+' min 🚶':'')));
       if(stops.length>2&&!rows.includes(undefined)){
         const optimize=button({ko:'이동 거리 줄이기',ja:'移動距離を短縮',en:'Shorten route',es:'Acortar ruta'}[lang],()=>{
           const next=shorter(stops,index,pauses,locked,buffer);
@@ -172,9 +174,8 @@ export function itinerary(events:CultureEvent[],saved:Set<string>,lang:Locale,tr
     note.oninput=()=>{v.note=note.value;stack.save(visits,'note'+i);if(!persistVisits())return;sync();
       if(storageFailed&&!row.querySelector('.save-failed'))row.append(el('p','warning save-failed',messages[lang].storage));};
     note.onblur=()=>stack.end();
-    const finish=minutes(v.time)+(v.duration??60);
     const dl=el('label','',duration);dl.append(length);
-    row.append(dl,el('strong','',v.time+' – '+clock(finish)+(finish>=1440?' (+1)':'')),label(memo,note));
+    row.append(dl,el('strong','',visitRange(v.time,v.duration)),label(memo,note));
     if(e && !fits(e,v))row.append(el('small','warning',warning));
     if(e && hoursOn(e,v.date).booking)row.append(el('small','warning',hourLabels[lang].book));
     if(e && hoursOn(e,v.date).start===undefined)row.append(el('small','warning',{ko:'임시 시간 · 실제 시간 확인',en:'Tentative · check hours',ja:'仮の時刻・要確認',es:'Hora provisional · confirmar'}[lang]+' · '+(displayEvent(e,translations.get(e.id)).time||messages[lang].unknown)));

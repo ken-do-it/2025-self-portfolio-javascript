@@ -15,10 +15,10 @@ import { formatEventDate } from './format.ts';
 import { safeUrl } from './events.ts';
 
 export const discovery = {
-  ko: { picks:'추천 행사', recent:'최근 본 행사', clear:'기록 지우기', empty:'행사 상세를 열면 여기에 표시됩니다.', reason:'저장하거나 최근 본 지역과 분야, 행사 일정을 반영합니다.', local:'이 브라우저에 최근 12개까지 저장됩니다.', map:'지도', choose:'서울 전역', hint:'지도에서 숫자를 누르면 해당 구의 행사를 볼 수 있습니다.', noPin:'위치 정보 없음', adapted:'경계 편집', ended:'종료' },
-  en: { picks:'Recommended', recent:'Recently viewed', clear:'Clear history', empty:'Open an event to see it here.', reason:'Based on dates and the districts and categories you saved or viewed.', local:'Up to 12 events are kept in this browser.', map:'Map', choose:'All Seoul', hint:'Select a number to see events in that district.', noPin:'Location unavailable', adapted:'Adapted boundaries', ended:'Ended' },
-  ja: { picks:'おすすめ', recent:'最近見たイベント', clear:'履歴を消去', empty:'詳細を開いたイベントがここに表示されます。', reason:'日程と、保存・閲覧した地域やジャンルをもとに選んでいます。', local:'このブラウザに最大12件保存します。', map:'地図', choose:'ソウル全域', hint:'地図の数字を選ぶと、その区のイベントが表示されます。', noPin:'位置情報なし', adapted:'境界データを加工', ended:'終了' },
-  es: { picks:'Recomendaciones', recent:'Vistos recientemente', clear:'Borrar historial', empty:'Abre un evento para verlo aquí.', reason:'Según las fechas, los distritos y las categorías que has guardado o consultado.', local:'Este navegador guarda los últimos 12 eventos.', map:'Mapa', choose:'Todo Seúl', hint:'Selecciona un número para ver los eventos de ese distrito.', noPin:'Ubicación no disponible', adapted:'Límites adaptados', ended:'Finalizado' }
+  ko: { picks:'추천', recent:'최근 본', clear:'기록 지우기', empty:'행사 상세를 열면 여기에 표시됩니다.', reason:'저장하거나 최근 본 지역과 분야, 행사 일정을 반영합니다.', local:'이 브라우저에 최근 12개까지 저장됩니다.', map:'지도', choose:'서울 전역', hint:'지도에서 숫자를 누르면 해당 구의 행사를 볼 수 있습니다.', noPin:'위치 정보 없음', adapted:'경계 편집', ended:'종료' },
+  en: { picks:'For you', recent:'Recent', clear:'Clear history', empty:'Open an event to see it here.', reason:'Based on dates and the districts and categories you saved or viewed.', local:'Up to 12 events are kept in this browser.', map:'Map', choose:'All Seoul', hint:'Select a number to see events in that district.', noPin:'Location unavailable', adapted:'Adapted boundaries', ended:'Ended' },
+  ja: { picks:'おすすめ', recent:'閲覧履歴', clear:'履歴を消去', empty:'詳細を開いたイベントがここに表示されます。', reason:'日程と、保存・閲覧した地域やジャンルをもとに選んでいます。', local:'このブラウザに最大12件保存します。', map:'地図', choose:'ソウル全域', hint:'地図の数字を選ぶと、その区のイベントが表示されます。', noPin:'位置情報なし', adapted:'境界データを加工', ended:'終了' },
+  es: { picks:'Para ti', recent:'Recientes', clear:'Borrar historial', empty:'Abre un evento para verlo aquí.', reason:'Según las fechas, los distritos y las categorías que has guardado o consultado.', local:'Este navegador guarda los últimos 12 eventos.', map:'Mapa', choose:'Todo Seúl', hint:'Selecciona un número para ver los eventos de ese distrito.', noPin:'Ubicación no disponible', adapted:'Límites adaptados', ended:'Finalizado' }
 };
 export function recentKeys(value: unknown, latest?: string) {
   const keys = Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && /^[a-f0-9]{16}$/.test(v)) : [];
@@ -78,7 +78,7 @@ export function matchesTopic(e:CultureEvent,id:number,translations:TranslationMa
  }
 }
 export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[], locale: Locale, translations: TranslationMap,
-  today: string, open: (e:CultureEvent)=>void, clear:()=>void, historyMode:boolean, switchMode:(recent:boolean)=>void, refresh:()=>void) {
+  today: string, open: (e:CultureEvent)=>void, clear:(id?:string)=>void, historyMode:boolean, switchMode:(recent:boolean)=>void, refresh:()=>void) {
   const c = discovery[locale], section = el('section','shelf');
   section.id='shelf';
   const byKey = new Map(events.map(e=>[slug(e),e]));
@@ -116,7 +116,8 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
     },'primary apply-picks');
     const preview=()=>{
       const n=candidates().length;
-      apply.textContent={ko:'적용 · 후보',en:'Apply · Matches',ja:'適用 · 候補',es:'Aplicar · Opciones'}[locale]+' '+n+' → '+Math.min(n,4);
+      const m=Math.min(n,4);
+      apply.textContent={ko:`후보 ${n}개 중 ${m}개 보기`,en:`Show ${m} of ${n} matches`,ja:`候補${n}件中${m}件を表示`,es:`Ver ${m} de ${n} resultados`}[locale];
     };
     const head=el('summary');prefs.append(head);
     const buttons:HTMLButtonElement[]=[];
@@ -165,7 +166,7 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
   const list=el('div','shelf-list');
   const interests=[...recent,...events.filter(e=>saved.has(e.id))];
   const free=prefersFree(interests);
-  const labels={ko:['숨기기','숨김 해제','관심 지역','관심 분야','일정 추천'],en:['Hide','Restore hidden','Your area','Your interest','By date'],ja:['非表示','非表示を解除','注目エリア','関心のある分野','日程順'],es:['Ocultar','Mostrar ocultos','Tu zona','Tu interés','Por fecha']}[locale]!;
+  const labels={ko:['숨기기','숨김 해제','관심 지역에서 열려요','관심 분야와 비슷해요','일정에 맞춰 골랐어요'],en:['Hide','Restore hidden','In your area','Similar interests','Based on dates'],ja:['非表示','非表示を解除','注目エリア','関心のある分野','日程順'],es:['Ocultar','Mostrar ocultos','Tu zona','Tu interés','Por fecha']}[locale]!;
   function wanted(e:CultureEvent){
     if(visited.has(slug(e))||area&&area!==e.district)return false;
     if(cap){const price=admission(e);if(!price||price.extra||price.max>parseInt(cap))return false;}
@@ -196,7 +197,12 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
     title.lang=translations.get(e.id)?.title ? locale : 'ko';
     const meta=el('small','',[districtName(e.district,locale),e.end<today ? c.ended : formatEventDate(e.start,locale,{month:'short',day:'numeric'}) + (e.start===e.end ? '' : ' – '+formatEventDate(e.end,locale,{month:'short',day:'numeric'}))].filter(Boolean).join(' · '));
     item.append(poster,title,meta);
-    if(historyMode){ list.append(item);continue; }
+    if(historyMode){
+      const entry=el('div','suggestion');
+      const remove=button('×',()=>clear(slug(e)));
+      remove.setAttribute('aria-label',c.clear+' · '+title.textContent);
+      entry.append(item,remove);list.append(entry);continue;
+    }
     const reason=preferred.includes(e)?'★ 4+ · '+labels[3]:interests.some(i=>e.place&&i.place===e.place)?({ko:"관심 장소",en:"Venue of interest",ja:"気になる会場",es:"Lugar de interés"}[locale]):weekends && firstDay(e,range.date,range.until)?weekendLabel:
       free&&e.free?{ko:'무료 행사 선호',en:'Free events you like',ja:'無料イベント優先',es:'Preferencia por eventos gratis'}[locale]:
       interests.some(i=>e.district && i.district===e.district)?labels[2]:
@@ -218,6 +224,6 @@ export function shelf(events: CultureEvent[], saved: Set<string>, keys: string[]
   }
   if(!historyMode && hidden.length) section.append(button(labels[1]!,()=>{write('hiken:hidden',[]);refresh();}));
   if (historyMode && !recent.length) section.append(el('p','muted',c.empty));
-  if (historyMode && keys.length) section.append(button(c.clear,clear,'clear-recent'));
+  if (historyMode && keys.length) section.append(button(c.clear,()=>clear(),'clear-recent'));
   return section;
 }

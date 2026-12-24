@@ -1,6 +1,6 @@
 import {feeText} from './pricing.ts';
 import {suggest} from './visits.ts';
-import {clock,minutes,status,hours,hourLabels} from './hours.ts';
+import {visitRange,status,hours,hourLabels} from './hours.ts';
 import { el, button } from './dom.ts';
 import { messages } from './i18n.ts';
 import type { Locale } from './i18n.ts';
@@ -10,7 +10,7 @@ import { pathFor,slug } from './share.ts';
 import { districtName } from './districts.ts';
 import { safeUrl, seoulToday } from './events.ts';
 import { displayEvent, translationCopy } from './translations.ts';
-import { period,formatEventDate } from './format.ts';
+import { splitHeading,period,formatEventDate } from './format.ts';
 export function eventCard(e: CultureEvent, locale: Locale, translations: TranslationMap, saved: Set<string>,
   bookmark: (e: CultureEvent, b: HTMLButtonElement) => void, showDetail: (e: CultureEvent,stay?:number,plan?:boolean) => void,selected=seoulToday(),visited=false,after=0,until=e.end,stay=60) {
   const t = () => messages[locale];
@@ -53,19 +53,22 @@ export function eventCard(e: CultureEvent, locale: Locale, translations: Transla
   const actions=el('details','card-controls');
   const menu=el('summary','','•••');menu.setAttribute('aria-label',t().detail+' · '+display.title);
   actions.append(menu);
-  link.textContent=display.title.replace(/^[【\[][^】\]]{2,50}[】\]]\s*(?=.)/,'');
+  const parts=splitHeading(display.title);
+  link.textContent=parts.title;
+  if(parts.org)actions.append(el('small','muted',parts.org));
   if(visited)badges.append(el('span','badge',{ko:'방문 완료',en:'Visited',ja:'訪問済み',es:'Visitado'}[locale]));
-  if(badges.children.length>3){const detail=Array.from(badges.children).slice(3);for(const node of detail)node.remove();actions.append(el('small','card-notes',detail.map(n=>n.textContent).join(' · ')));}
+  if(badges.children.length>3){const detail=Array.from(badges.children).slice(3);actions.append(...detail);}
   const visit=selected&&suggest(e,selected,[],undefined,undefined,after,stay,until);
   if(visit){
     const label={ko:'방문 계획',en:'Plan visit',ja:'訪問予定',es:'Planificar'}[locale];
-    const planButton=button(label+' · '+shortDate(visit.date)+' '+visit.time+'–'+clock(minutes(visit.time)+stay)+(minutes(visit.time)+stay>=1440?' (+1)':''),()=>{
+    const caption=(slot:typeof visit)=>label+' · '+shortDate(slot.date)+' '+visitRange(slot.time,stay);
+    const planButton=button(caption(visit),()=>{
       showDetail(e,stay,true);
     },'card-plan');
     planButton.addEventListener('refresh-time',()=>{
       const next=suggest(e,selected,[],undefined,undefined,after,stay,until);
       if(!next)planButton.remove();
-      else planButton.textContent=label+' · '+shortDate(next.date)+' '+next.time;
+      else planButton.textContent=caption(next);
     });
     actions.append(planButton);
   }

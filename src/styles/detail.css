@@ -1,0 +1,10 @@
+.institution:not([hidden]){display:block;margin-top:12px;color:var(--muted)}
+.detail-facts>:is(strong,span):has(svg){display:flex;align-items:center;gap:8px}
+.detail-facts .symbol{flex:none;width:18px;margin:0;color:var(--green)}
+.detail-dialog .detail-actions>*{min-height:48px}
+.card-controls .badge{justify-self:start;background:none;color:var(--ink)}
+.event-card .badges .end-badge{background:#fbece7;color:#a03b25;padding:1px 5px}
+.dark .event-card .badges .end-badge{background:#422d29;color:var(--accent)}
+.filter-sheet input[type=search]{width:100%;margin-bottom:10px}
+.filter-sheet .choices button[hidden]{display:none}
+.filter-sheet .apply-filter{box-shadow:0 8px var(--surface)}

@@ -32,14 +32,19 @@ try{
      const heart=card.querySelector('.bookmark').getBoundingClientRect();
      if(r.width&&heart.left<r.right-1&&heart.top<r.bottom-1)failures.push('covered poster');
     }
+    for(const b of document.querySelectorAll('.shelf-tabs button,.dock button,.search button,.topics[open] button')){
+     if(b.clientWidth&&b.scrollWidth>b.clientWidth+1)failures.push('button '+b.innerText);
+    }
     return failures;
    });
    assert.deepEqual(issues,[],[lang,label,width,height,scale,issues].join(' '));
   };
   for(const w of [320,390,768,1280])await check('home',w);
-  await check('home',390,820);
-  const aboveDock=await p.evaluate(()=>document.querySelector('.pick strong').getBoundingClientRect().top<document.querySelector('.dock').getBoundingClientRect().top);
-  assert.ok(aboveDock,lang+' recommendations hidden by navigation');
+  for(const width of [320,375,390,430]){
+   await check('home',width,820);
+   const bottom=await p.evaluate(()=>Math.max(...[...document.querySelectorAll('.pick strong')].slice(0,2).map(t=>t.getBoundingClientRect().bottom))-document.querySelector('.dock').getBoundingClientRect().top);
+   assert.ok(bottom<=0,lang+' '+width+' recommendations covered by '+bottom);
+  }
   await p.locator('.topics summary').click();
   await check('preferences',320);
   await p.locator('.cancel-picks').click();
@@ -49,6 +54,23 @@ try{
   for(const w of widths)await check('results',w);
   await check('compact',390,820);
   assert.ok(await p.evaluate(()=>document.querySelector('.event-card:nth-child(2) .venue').getBoundingClientRect().bottom<document.querySelector('.dock').getBoundingClientRect().top),lang+' second venue below fold');
+  for(const theme of ['light','dark']){
+   if(theme==='dark')await p.locator('.mode').click();
+   await p.locator('.open-filter').click();
+   const sheet=p.locator('dialog[open]');
+   await sheet.locator('input[type=search]').fill('마포');
+   assert.equal(await sheet.locator('[data-area]:visible').count(),1);
+   const area=sheet.locator('[data-area]:visible');
+   await area.click();
+   const ratios=await area.evaluate(b=>{
+    const lum=color=>color.match(/\d+/g).slice(0,3).map(Number).map(c=>c/255).reduce((s,v,i)=>s+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4),.05);
+    const style=getComputedStyle(b),bg=lum(style.backgroundColor);
+    return [style.color,getComputedStyle(b.closest('dialog')).backgroundColor].map(c=>Math.max(lum(c)/bg,bg/lum(c)));
+   });
+   assert.ok(ratios[0]>=4.5&&ratios[1]>=3,lang+' '+theme+' '+ratios);
+   await sheet.locator('.close').click();
+  }
+  await p.locator('.mode').click();
   await check('landscape',740,360);
   await p.locator('.mode').click();
   for(const n of [1,1.25,1.5,2])await check('dark',320,720,n);

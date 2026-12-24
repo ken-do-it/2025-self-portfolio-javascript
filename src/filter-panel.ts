@@ -1,3 +1,4 @@
+import {icon} from './appearance.ts';
 import {el,button} from './dom.ts';
 import {messages,type Locale} from './i18n.ts';
 import {districts,districtName} from './districts.ts';
@@ -11,10 +12,12 @@ const copy={
 export function filterPanel(lang:Locale,filters:Filters,tools:HTMLElement,count:(f:Filters)=>number,apply:(f:Filters)=>void,reset:()=>void){
  const [name,from,to,paid,open,walk,translated,extras,show]=copy[lang],t=messages[lang];
  const box=el('div','filter-row'),dialog=el('dialog','filter-sheet'),chips=el('div','chips');
- dialog.setAttribute('aria-label',name);
+ dialog.setAttribute('aria-label',name);dialog.lang=lang;
  const edit=button(name,()=>{draw();dialog.showModal();},'open-filter');
  const menu=el('details','tool-menu');menu.append(el('summary','',extras),tools);menu.querySelector('summary')!.setAttribute('aria-label',extras);
  const clear=button('↺',reset,'reset');clear.title=t.reset;clear.setAttribute('aria-label',t.reset);
+ menu.querySelector('summary')!.prepend(icon('tools'));
+ clear.replaceChildren(icon('reset'));
  box.append(edit,menu,clear,chips,dialog);
  function draw(){
   const draft={...filters,areas:[...new Set([...(filters.areas||[]),filters.district].filter(Boolean))],district:''};
@@ -30,7 +33,7 @@ export function filterPanel(lang:Locale,filters:Filters,tools:HTMLElement,count:
    submit.textContent=submit.disabled?from+' ≤ '+to:show+' · '+count(draft);
   }
   for(const [node,key,caption] of [[start,'date',from],[end,'until',to]] as const){
-    const label=el('label','',caption);node.type='date';node.value=draft[key]||'';
+    const label=el('label','',caption);node.type='date';node.lang=lang;node.value=draft[key]||'';
     node.onchange=()=>{draft[key]=node.value;sync();};label.append(node);dates.append(label);
   }
   for(const [key,text] of [['free',t.free],['paid',paid],['open',open],['walk',walk],['translated',translated]] as const){
@@ -61,7 +64,13 @@ export function filterPanel(lang:Locale,filters:Filters,tools:HTMLElement,count:
     });
     choice.setAttribute('aria-pressed',String(draft.category===category));genres.append(choice);
   }
-  dialog.replaceChildren(button(t.close+' ×',()=>dialog.close(),'close'),el('h2','',name),genres,dates,opts,el('h3','',t.district),regions,submit);sync();
+  const find=el('input');
+  find.type='search';find.placeholder=t.district;find.setAttribute('aria-label',t.district);
+  find.oninput=()=>{
+    const q=find.value.trim().toLowerCase();
+    for(const b of regions.querySelectorAll('button'))b.hidden=![b.dataset.area,b.textContent].some(v=>v?.toLowerCase().includes(q));
+  };
+  dialog.replaceChildren(button(t.close+' ×',()=>dialog.close(),'close'),el('h2','',name),genres,dates,opts,el('h3','',t.district),find,regions,submit);sync();
  }
  for(const key of [...(filters.areas||[]),filters.district].filter(Boolean)){
    chips.append(button(districtName(key,lang)+' ×',()=>apply({...filters,district:filters.district===key?'':filters.district,areas:filters.areas?.filter(a=>a!==key)})));

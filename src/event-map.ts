@@ -64,7 +64,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   const scale=el('span','','1×');
   zoom.append(button('−',()=>resize(-1)),scale,button('+',()=>resize(1),'zoom-in'));
   const readout=el('span','area-name');
-  readout.setAttribute('role','status');zoom.prepend(readout);
+  readout.setAttribute('role','status');
   const zoomText={ko:['축소','확대'],en:['Zoom out','Zoom in'],ja:['縮小','拡大'],es:['Alejar','Acercar']}[locale];
   zoom.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-label',zoomText[i]!));
   const reset=button('1:1',()=>resize(-3),'zoom-reset');
@@ -97,8 +97,13 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
   if(restoreExpanded){restoreExpanded=false;expand.click();requestAnimationFrame(()=>expand.focus());}
   root.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&root.classList.contains('map-expanded')){expand.click();expand.focus();}});
   const summary=el('div','area-summary');
-  board.append(expand,summary);
-  board.append(info,zoom,frame,keys,credit);
+  const stats=el('details','map-stats');
+  const heading=el('summary');
+  stats.append(heading,summary);
+  const toolbar=el('div','map-toolbar');
+  toolbar.append(expand,zoom);
+  const regionActions=el('div','choices');
+  board.append(toolbar,frame,readout,info,regionActions,stats,keys,credit);
   let center=venueOrigin?events.find(e=>e.id===venueOrigin):undefined;
   let origin:Pick<GeolocationCoordinates,'latitude'|'longitude'>|undefined=nearbyPosition && Date.now()-locatedAt<600000?nearbyPosition:undefined;
   function scheduleExpiry(){
@@ -180,6 +185,7 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
     }
     keys.replaceChildren(el('summary','',messages[locale].district+' · '+groups.size));
     for(const [k,items] of groups)if(k)keys.append(button(districtName(k,locale)+' · '+items.length,()=>select(k)));
+    stats.querySelector('.map-legend')?.remove();readout.textContent='';
     picker.value=area; panel.replaceChildren(); map.replaceChildren();
     const items=area?(groups.get(area)||[]):within;
     const focus=boundaries[area];
@@ -217,11 +223,13 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
       const count=document.querySelector('.result-count');
       summary.replaceChildren();
       const areaTitle=area?districtName(area,locale):messages[locale].all;
-      summary.append(el('strong','',areaTitle+' · '+list.length+' / '+messages[locale].free+' '+list.filter(e=>e.free).length+' / '+messages[locale].paid+' '+list.filter(e=>!e.free&&e.fee).length));
+      heading.textContent=areaTitle+' · '+list.length;
+      summary.append(el('strong','',messages[locale].free+' '+list.filter(e=>e.free).length+' / '+messages[locale].paid+' '+list.filter(e=>!e.free&&e.fee).length));
       const sections=(['festival','exhibition','performance'] as const).map(k=>({k,n:list.filter(e=>e.category===k).length})).filter(g=>g.n).sort((a,b)=>b.n-a.n);
       if(sections.length)summary.append(el('small','',sections.map(g=>messages[locale][g.k]+' '+g.n).join(' · ')));
-      if(area)summary.append(favorite(area,areaTitle));
-      if(area)summary.append(button({ko:'이 지역에서 코스 만들기',en:'Plan from here',ja:'ここからコースを作成',es:'Crear ruta desde aquí'}[locale],()=>planFrom(area),'plan-from'));
+      regionActions.replaceChildren();
+      if(area)regionActions.append(favorite(area,areaTitle));
+      if(area)regionActions.append(button({ko:'이 지역에서 코스 만들기',en:'Plan from here',ja:'ここからコースを作成',es:'Crear ruta desde aquí'}[locale],()=>planFrom(area),'plan-from'));
       if(count)count.textContent=list.length.toLocaleString(locale)+' '+messages[locale].count;
       panel.setAttribute('aria-label',messages[locale].results+' · '+list.length);
       map.querySelectorAll('[aria-pressed]').forEach(g=>g.removeAttribute('aria-pressed'));
@@ -296,10 +304,10 @@ export function eventMap(boundaries:typeof shape,events:CultureEvent[],locale:Lo
     }
     rows(items);
     if(!focus) {
-      info.textContent=c.hint;
+      info.replaceChildren();
       const legend=el('span','map-legend');
       for(const label of ['0','1–11','12+'])legend.append(el('span','',label));
-      info.append(legend);
+      stats.append(legend);info.append(el('small','',c.hint));
       for(const [key,b] of Object.entries(boundaries)) {
         const n=groups.get(key)?.length;
         if(n) marker(b.x,b.y,String(n),districtName(key,locale)+' · '+n,()=>select(key));
